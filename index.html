@@ -258,6 +258,8 @@
         </button>
       </div>
 
+      <div id="qr-status-card-host" class="mb-4"></div>
+
       <div id="qr-print-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
     </section>
 
@@ -470,6 +472,11 @@
       </div>
 
       <div id="customer-card-host" class="max-w-md mx-auto"></div>
+    </section>
+
+    <!-- Public Live Availability View (#status) -->
+    <section id="status-view" class="hidden space-y-5">
+      <div id="status-view-host" class="max-w-2xl mx-auto space-y-4"></div>
     </section>
 
   </main>
@@ -691,16 +698,17 @@
         return 'https://princess-ps.netlify.app/';
       }
 
-      // Check URL hash: #device=X (strict QR customer), #admin (owner login), #staff (cashier login)
+      // Check URL hash: #device=X (strict QR customer), #status (public availability), #admin (owner login), #staff (cashier login)
       const rawHash = (window.location.hash || '').toLowerCase();
       const qrHashMatch = rawHash.match(/device=(\d+)/);
       const isQrLocked = Boolean(qrHashMatch);
+      const isStatusPage = !isQrLocked && (rawHash.includes('status') || rawHash.includes('live') || rawHash.includes('available'));
       const forcedLoginTarget = rawHash.includes('staff') ? 'staff' : rawHash.includes('admin') ? 'admin' : 'any';
 
       // Local UI session state (never synced across devices!)
-      // Always start LOCKED on login screen unless opened from a customer QR link (#device=X)
+      // Always start LOCKED on login screen unless opened from a customer QR link (#device=X) or public #status link
       let ui = {
-        role: isQrLocked ? 'customer' : 'locked',
+        role: isQrLocked ? 'customer' : isStatusPage ? 'status' : 'locked',
         loginTarget: forcedLoginTarget,
         activeTab: 'devices',
         deviceFilter: 'all',
@@ -1138,7 +1146,7 @@
       }
 
       function ensureValidTabForRole() {
-        if (ui.role === 'locked' || ui.role === 'customer') return;
+        if (ui.role === 'locked' || ui.role === 'customer' || ui.role === 'status') return;
         const allowed = {
           devices: can('manageDevices'),
           staff_log: !can('viewFullHistory') && (can('addExpense') || can('manageDevices')),
@@ -1209,6 +1217,7 @@
         document.getElementById('tab-history').classList.toggle('hidden', !isAuth || ui.activeTab !== 'history');
         document.getElementById('tab-settings').classList.toggle('hidden', !isAuth || ui.activeTab !== 'settings');
         document.getElementById('customer-view').classList.toggle('hidden', ui.role !== 'customer');
+        document.getElementById('status-view').classList.toggle('hidden', ui.role !== 'status');
       }
 
       function renderFilterBar() {
@@ -1446,6 +1455,130 @@
             </div>
           `;
         }).join('');
+
+        // Render public live availability (#status) QR card
+        const statusHost = document.getElementById('qr-status-card-host');
+        if (statusHost) {
+          const statusUrl = `${cleanBase}#status`;
+          let statusSvg = '';
+          if (typeof window.qrcode === 'function') {
+            const qr = window.qrcode(0, 'M');
+            qr.addData(statusUrl);
+            qr.make();
+            statusSvg = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+          } else {
+            statusSvg = `<div class="p-4 text-xs text-slate-600 text-center">تعذر توليد الكود</div>`;
+          }
+          statusHost.innerHTML = `
+            <div class="qr-card-item rounded-2xl bg-gradient-to-br from-emerald-50 to-white text-slate-900 border-2 border-emerald-500 p-5 sm:p-6 flex flex-col sm:flex-row items-center gap-5 shadow-lg">
+              <div class="qr-box w-40 h-40 p-2 rounded-xl border-2 border-emerald-700 bg-white shrink-0">${statusSvg}</div>
+              <div class="flex-1 text-center sm:text-right space-y-2 w-full">
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-700 text-white text-xs font-extrabold">
+                  <span class="w-2 h-2 rounded-full bg-emerald-300"></span>
+                  <span>رابط حالة الأجهزة المباشرة (للزبائن من بره)</span>
+                </div>
+                <h3 class="text-xl font-extrabold text-slate-900">اعرف الأجهزة المتاحة قبل ما تيجي</h3>
+                <p class="text-xs sm:text-sm text-slate-600">أي حد يصوّر الكود ده أو يفتح اللينك بيشوف <strong>الأجهزة الفاضية والمشغولة فقط</strong> في لحظتها من غير ما يشوف أي حسابات أو أسعار جلسات.</p>
+                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                  <code dir="ltr" class="text-[11px] bg-white border border-slate-300 text-slate-700 px-2.5 py-1.5 rounded-lg break-all">${statusUrl}</code>
+                  <button id="btn-copy-status-url" type="button" data-copy-url="${statusUrl}" class="no-print px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shrink-0">نسخ الرابط</button>
+                </div>
+                <p dir="ltr" class="text-[10px] font-extrabold text-slate-500 tracking-widest uppercase pt-2 border-t border-emerald-200 text-left font-sans">BY AHMED ELHABAL</p>
+              </div>
+            </div>
+          `;
+          const copyBtn = document.getElementById('btn-copy-status-url');
+          if (copyBtn) {
+            copyBtn.addEventListener('click', () => {
+              const urlToCopy = copyBtn.dataset.copyUrl;
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(urlToCopy).then(() => {
+                  showToast('تم نسخ رابط حالة الأجهزة ✅');
+                }).catch(() => {
+                  window.prompt('انسخ الرابط:', urlToCopy);
+                });
+              } else {
+                window.prompt('انسخ الرابط:', urlToCopy);
+              }
+            });
+          }
+        }
+      }
+
+      function renderStatusView() {
+        const host = document.getElementById('status-view-host');
+        if (!host) return;
+        const total = state.devices.length;
+        const freeDevices = state.devices.filter((d) => d.status === 'free');
+        const freeCount = freeDevices.length;
+        const busyCount = total - freeCount;
+
+        const cardsHtml = state.devices.map((dev) => {
+          const isFree = dev.status === 'free';
+          const rates = getRatesForDevice(dev);
+          const typeBadge = dev.type === 'ps5'
+            ? 'bg-violet-500/20 text-violet-300 border-violet-500/40'
+            : 'bg-blue-500/20 text-blue-300 border-blue-500/40';
+          const cardBorder = isFree
+            ? 'border-emerald-500/50 bg-emerald-950/20'
+            : 'border-rose-500/35 bg-slate-900/90';
+          const statusBadge = isFree
+            ? `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 text-xs font-extrabold"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>متاح الآن</span>`
+            : `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-extrabold"><span class="w-2 h-2 rounded-full bg-rose-400"></span>مشغول</span>`;
+          return `
+            <div class="rounded-2xl border ${cardBorder} p-4 flex items-center justify-between gap-3">
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="text-base sm:text-lg font-extrabold text-white">${dev.name}</h3>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${typeBadge} num">${dev.label}</span>
+                </div>
+                <p class="text-[11px] text-slate-400">فردي <span class="num text-slate-200 font-bold">${rates.single}</span> ج/س • مالتي <span class="num text-slate-200 font-bold">${rates.multi}</span> ج/س</p>
+              </div>
+              <div class="shrink-0">${statusBadge}</div>
+            </div>
+          `;
+        }).join('');
+
+        const headlineText = freeCount === 0
+          ? 'كل الأجهزة مشغولة حالياً'
+          : freeCount === 1
+            ? 'في جهاز واحد متاح الآن!'
+            : `في ${freeCount} أجهزة متاحة الآن!`;
+        const headlineClass = freeCount === 0 ? 'text-rose-300' : 'text-emerald-300';
+
+        host.innerHTML = `
+          <div class="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 sm:p-6 space-y-4 shadow-xl">
+            <div class="text-center space-y-2">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200">
+                <span class="w-2 h-2 rounded-full ${cloudConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}"></span>
+                <span>${cloudConnected ? 'تحديث مباشر الآن' : 'حالة الأجهزة'}</span>
+              </span>
+              <h2 class="text-2xl sm:text-3xl font-extrabold ${headlineClass}">${headlineText}</h2>
+              <p class="text-xs text-slate-400">الشاشة بتتحدث لوحدها تلقائي لو أي جهاز فتح أو فضي</p>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5 text-center">
+              <div class="rounded-2xl bg-emerald-950/40 border border-emerald-500/30 p-3">
+                <p class="text-[11px] text-emerald-200/90 font-bold">متاح</p>
+                <p class="text-2xl font-extrabold text-emerald-400 num">${freeCount}</p>
+              </div>
+              <div class="rounded-2xl bg-rose-950/35 border border-rose-500/30 p-3">
+                <p class="text-[11px] text-rose-200/90 font-bold">مشغول</p>
+                <p class="text-2xl font-extrabold text-rose-400 num">${busyCount}</p>
+              </div>
+              <div class="rounded-2xl bg-slate-950/70 border border-slate-800 p-3">
+                <p class="text-[11px] text-slate-400 font-bold">الإجمالي</p>
+                <p class="text-2xl font-extrabold text-white num">${total}</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              ${cardsHtml}
+            </div>
+
+            <p dir="ltr" class="text-[10px] font-bold text-slate-400/90 tracking-widest uppercase pt-3 border-t border-slate-800/70 text-left font-sans">BY AHMED ELHABAL</p>
+          </div>
+        `;
       }
 
       function renderHistory() {
@@ -1799,6 +1932,7 @@
         renderHeader();
         if (ui.role === 'locked') renderLoginScreen();
         else if (ui.role === 'customer') renderCustomerView();
+        else if (ui.role === 'status') renderStatusView();
         else if (ui.activeTab === 'devices') renderDevices();
         else if (ui.activeTab === 'staff_log') renderStaffLog();
         else if (ui.activeTab === 'qr') renderQrCodes();
