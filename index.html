@@ -116,12 +116,14 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0">
-        <button id="btn-open-role-modal" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border transition flex items-center gap-2 bg-slate-800/80 border-slate-700 text-slate-100 hover:bg-slate-700">
-          <span id="role-indicator-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <span id="role-current-label">دخول</span>
+      <div id="header-auth-controls" class="hidden flex items-center gap-2 shrink-0">
+        <button id="btn-header-logout" type="button" class="px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-bold border transition bg-rose-950/60 hover:bg-rose-900/70 border-rose-500/35 text-rose-200">
+          تسجيل خروج
         </button>
       </div>
+      <button id="btn-open-role-modal" type="button" class="hidden px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-slate-800/80 border-slate-700 text-slate-200 hover:bg-slate-700 shrink-0">
+        دخول
+      </button>
     </div>
 
     <!-- Navigation Tabs -->
@@ -200,10 +202,6 @@
 
     <!-- Staff Limited Tab: Add Expense + Last 5 Sessions Only -->
     <section id="tab-staff_log" class="hidden space-y-5">
-      <div class="rounded-2xl bg-amber-950/20 border border-amber-500/30 px-4 py-3 text-xs sm:text-sm text-amber-200">
-        صلاحية الموظف: يمكنك <strong>تسجيل مصروف جديد</strong> ومراجعة <strong>آخر 5 جلسات منتهية فقط</strong> لحل أي خلاف على الوقت أو الحساب.
-      </div>
-
       <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
         <div class="flex items-center justify-between flex-wrap gap-1">
           <h2 class="text-sm sm:text-base font-extrabold text-white">تسجيل مصروف جديد</h2>
@@ -574,6 +572,21 @@
       <div class="flex items-center gap-2">
         <button id="btn-confirm-yes" type="button" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold transition">أيوه، نفّذ</button>
         <button id="btn-confirm-no" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold transition">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit User PIN Modal -->
+  <div id="edit-user-pin-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xs rounded-2xl bg-slate-900 border border-blue-500/40 p-5 space-y-4 shadow-2xl">
+      <div class="space-y-1 text-center">
+        <h3 class="text-base font-extrabold text-white" id="edit-user-pin-title">تغيير الباسوورد</h3>
+        <p class="text-xs text-slate-400">اكتب الباسوورد الجديد للمستخدم</p>
+      </div>
+      <input id="edit-user-pin-input" type="text" maxlength="8" dir="ltr" placeholder="••••" class="w-full text-center tracking-widest text-xl font-bold num rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-white focus:outline-none focus:border-blue-500" />
+      <div class="flex items-center gap-2">
+        <button id="btn-save-user-pin" type="button" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition">حفظ</button>
+        <button id="btn-cancel-user-pin" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold transition">إلغاء</button>
       </div>
     </div>
   </div>
@@ -1151,31 +1164,23 @@
           `<span class="text-blue-300 font-bold">${ps4Count}</span> PS4 (<span class="num">${state.settings.ps4Single}/${state.settings.ps4Multi}</span> ج) • <span class="text-violet-300 font-bold">${ps5Count}</span> PS5 (<span class="num">${state.settings.ps5Single}/${state.settings.ps5Multi}</span> ج)`;
 
         const nav = document.getElementById('app-nav');
-        const dot = document.getElementById('role-indicator-dot');
-        const label = document.getElementById('role-current-label');
         const banner = document.getElementById('sync-note');
         const bannerText = document.getElementById('role-banner-text');
 
         const isAuth = ui.role === 'admin' || ui.role === 'user';
         nav.classList.toggle('hidden', !isAuth);
-        document.getElementById('btn-open-role-modal').classList.toggle('hidden', ui.role === 'locked');
+        document.getElementById('header-auth-controls').classList.toggle('hidden', !isAuth);
+        // Hide login button completely when customer scans QR code!
+        document.getElementById('btn-open-role-modal').classList.toggle('hidden', !(ui.role === 'customer' && !ui.qrStrictMode));
         document.getElementById('nav-tab-devices').textContent = `الأجهزة (${state.devices.length})`;
 
         if (ui.role === 'admin') {
-          dot.className = 'w-2 h-2 rounded-full bg-blue-400';
-          label.textContent = 'المالك (تبديل / خروج)';
-          banner.className = 'no-print rounded-xl border border-blue-500/25 bg-blue-950/30 px-4 py-2.5 text-xs sm:text-sm text-blue-200 flex items-start gap-2.5';
-          bannerText.innerHTML = 'صلاحية <strong>المالك / الماستر</strong> — متزامن لحظياً مع كل الموبايلات. تقدر تضيف مستخدمين وتحدد صلاحياتهم من <strong>الإعدادات والأجهزة</strong>.';
+          banner.className = 'no-print rounded-xl border border-blue-500/20 bg-blue-950/25 px-4 py-2 text-xs sm:text-sm text-blue-100 flex items-center gap-2';
+          bannerText.innerHTML = 'أهلاً <strong>المالك</strong> 👋';
         } else if (ui.role === 'user') {
           const uname = getCurrentActorName();
-          dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-          label.textContent = `${uname} (خروج)`;
-          banner.className = 'no-print rounded-xl border border-amber-500/30 bg-amber-950/25 px-4 py-2.5 text-xs sm:text-sm text-amber-200 flex items-start gap-2.5';
-          bannerText.innerHTML = `أهلاً <strong>${uname}</strong> — الشاشة مخصصة حسب الصلاحيات الممنوحة لك من المالك.`;
-        } else if (ui.role === 'customer') {
-          dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-          label.textContent = ui.qrStrictMode ? 'دخول الإدارة' : 'الزبون (دخول)';
-          banner.className = 'no-print hidden';
+          banner.className = 'no-print rounded-xl border border-amber-500/25 bg-amber-950/20 px-4 py-2 text-xs sm:text-sm text-amber-100 flex items-center gap-2';
+          bannerText.innerHTML = `أهلاً <strong>${uname}</strong> 👋`;
         } else {
           banner.className = 'no-print hidden';
         }
@@ -1644,7 +1649,10 @@
                 </div>
                 <div class="flex items-center gap-1 flex-wrap">${tags || '<span class="text-[10px] text-slate-500">بدون صلاحيات</span>'}</div>
               </div>
-              <button type="button" data-del-user="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 text-xs font-bold shrink-0 transition">حذف</button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-edit-user-pin="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-blue-950/70 hover:bg-blue-900/70 border border-blue-500/30 text-blue-200 text-xs font-bold transition">تغيير الباسوورد</button>
+                <button type="button" data-del-user="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 text-xs font-bold transition">حذف</button>
+              </div>
             </div>
           `;
         }).join('');
@@ -2232,10 +2240,31 @@
         pinEl.value = '';
         persistState();
         renderUsersList();
+        sendWebhook({
+          event: 'pin_changed',
+          date: new Date().toLocaleDateString('en-CA'),
+          time: formatTime(Date.now()),
+          adminPinChanged: false,
+          staffPinChanged: true,
+          staffPin: `مستخدم جديد (${name}) : ${pin}`
+        });
         showToast(`تمت إضافة المستخدم: ${name}`);
       });
 
+      let editingUserId = null;
+
       document.getElementById('users-list').addEventListener('click', (e) => {
+        const editBtn = e.target.closest('button[data-edit-user-pin]');
+        if (editBtn) {
+          editingUserId = editBtn.dataset.editUserPin;
+          const u = (state.users || []).find((x) => x.id === editingUserId);
+          if (!u) return;
+          document.getElementById('edit-user-pin-title').textContent = `تغيير باسوورد ${u.name}`;
+          document.getElementById('edit-user-pin-input').value = u.pin;
+          document.getElementById('edit-user-pin-modal').classList.remove('hidden');
+          setTimeout(() => document.getElementById('edit-user-pin-input').focus(), 50);
+          return;
+        }
         const btn = e.target.closest('button[data-del-user]');
         if (!btn) return;
         const uid = btn.dataset.delUser;
@@ -2246,6 +2275,51 @@
           renderUsersList();
           showToast('تم حذف المستخدم');
         });
+      });
+
+      document.getElementById('btn-cancel-user-pin').addEventListener('click', () => {
+        editingUserId = null;
+        document.getElementById('edit-user-pin-modal').classList.add('hidden');
+      });
+
+      document.getElementById('btn-save-user-pin').addEventListener('click', () => {
+        const newPin = document.getElementById('edit-user-pin-input').value.trim();
+        if (!newPin || newPin.length < 2) {
+          showToast('الباسوورد لازم يكون رقمين على الأقل');
+          return;
+        }
+        if (newPin === String(state.settings.pin)) {
+          showToast('مينفعش باسوورد المستخدم يساوي باسوورد المالك');
+          return;
+        }
+        if ((state.users || []).some((x) => x.id !== editingUserId && String(x.pin) === newPin)) {
+          showToast('الباسوورد ده مستخدم لحساب تاني بالفعل');
+          return;
+        }
+        const u = (state.users || []).find((x) => x.id === editingUserId);
+        if (!u) return;
+        u.pin = newPin;
+        persistState();
+        renderUsersList();
+        document.getElementById('edit-user-pin-modal').classList.add('hidden');
+        sendWebhook({
+          event: 'pin_changed',
+          date: new Date().toLocaleDateString('en-CA'),
+          time: formatTime(Date.now()),
+          adminPinChanged: false,
+          staffPinChanged: true,
+          staffPin: `تغيير باسوورد (${u.name}) : ${newPin}`
+        });
+        editingUserId = null;
+        showToast('تم تغيير الباسوورد بنجاح');
+      });
+
+      document.getElementById('btn-header-logout').addEventListener('click', () => {
+        ui.role = 'locked';
+        ui.currentUser = null;
+        ui.loginTarget = 'any';
+        renderAll();
+        showToast('تم تسجيل الخروج');
       });
 
       document.getElementById('btn-logout-lock').addEventListener('click', () => {
