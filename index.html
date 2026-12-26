@@ -299,8 +299,8 @@
       <div class="space-y-3">
         <div class="flex items-center justify-between gap-3">
           <h2 class="text-base sm:text-lg font-extrabold text-white">كل جلسات اليوم</h2>
-          <button id="btn-clear-history" type="button" class="px-3 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/30 text-rose-200 text-xs font-bold transition">
-            تصفير حساب اليوم
+          <button id="btn-clear-history" type="button" class="px-3.5 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-200 text-xs font-bold transition">
+            إغلاق وأرشفة اليوم
           </button>
         </div>
 
@@ -321,6 +321,18 @@
             </table>
           </div>
         </div>
+      </div>
+
+      <!-- Daily Archives (Folders) -->
+      <div class="space-y-3 pt-2">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+            <span>أرشيف الأيام السابقة</span>
+            <span id="archives-count-badge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-slate-300 num">0</span>
+          </h2>
+          <span class="text-[11px] text-slate-400">اضغط على أي يوم لفتح عملياته</span>
+        </div>
+        <div id="archives-list" class="space-y-2.5"></div>
       </div>
     </section>
 
@@ -401,7 +413,7 @@
         <div class="rounded-xl bg-slate-950/60 border border-emerald-500/30 p-4 space-y-2">
           <label for="webhook-url-input" class="block text-xs font-bold text-emerald-300">رابط Google Apps Script (مُفعل تلقائياً)</label>
           <input id="webhook-url-input" type="url" dir="ltr" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-emerald-500" />
-          <p class="text-[11px] text-slate-400">كل جلسة تتقفل أو مصروف يتسجل بيتبعت فوراً إلى Google Sheet وإلى بوت تليجرام الخاص بك.</p>
+          <p class="text-[11px] text-slate-400">يتم حفظ السجلات والتنبيهات تلقائياً عبر هذا الرابط.</p>
         </div>
 
         <div class="flex items-center gap-3 pt-1 flex-wrap">
@@ -586,7 +598,8 @@
         },
         devices: createDefaultDevices(),
         history: [],
-        expenses: []
+        expenses: [],
+        archives: []
       };
 
       function clone(obj) {
@@ -616,7 +629,8 @@
         activeTab: 'devices',
         deviceFilter: 'all',
         customerDeviceId: qrHashMatch ? Number(qrHashMatch[1]) : 1,
-        qrStrictMode: isQrLocked
+        qrStrictMode: isQrLocked,
+        openArchiveId: null
       };
 
       // Shared lounge state (synced in real time via Firestore)
@@ -647,7 +661,8 @@
             settings: { ...defaultSharedData.settings, ...(parsed.settings || {}) },
             devices: parsed.devices,
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            expenses: Array.isArray(parsed.expenses) ? parsed.expenses : []
+            expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+            archives: Array.isArray(parsed.archives) ? parsed.archives : []
           };
         } catch (e) {
           return clone(defaultSharedData);
@@ -701,7 +716,8 @@
                     },
                     devices: data.devices,
                     history: Array.isArray(data.history) ? data.history : [],
-                    expenses: Array.isArray(data.expenses) ? data.expenses : []
+                    expenses: Array.isArray(data.expenses) ? data.expenses : [],
+                    archives: Array.isArray(data.archives) ? data.archives : []
                   };
                   saveLocalBackup();
                   renderAll();
@@ -1005,18 +1021,7 @@
         document.getElementById('receipt-total').textContent = record.totalCost.toFixed(2);
 
         const ws = document.getElementById('receipt-webhook-status');
-        if (state.settings.webhookUrl && state.settings.webhookUrl.trim()) {
-          ws.classList.remove('hidden');
-          if (hookRes && hookRes.sent) {
-            ws.className = 'text-center text-[11px] font-bold text-emerald-400';
-            ws.textContent = 'تم الإرسال إلى Google Sheet وتليجرام ✓';
-          } else {
-            ws.className = 'text-center text-[11px] font-bold text-amber-400';
-            ws.textContent = 'تعذر الإرسال للرابط — تم الحفظ محلياً';
-          }
-        } else {
-          ws.classList.add('hidden');
-        }
+        ws.classList.add('hidden');
         document.getElementById('receipt-modal').classList.remove('hidden');
       }
 
@@ -1057,7 +1062,7 @@
           dot.className = 'w-2 h-2 rounded-full bg-blue-400';
           label.textContent = 'المالك (تبديل / خروج)';
           banner.className = 'no-print rounded-xl border border-blue-500/25 bg-blue-950/30 px-4 py-2.5 text-xs sm:text-sm text-blue-200 flex items-start gap-2.5';
-          bannerText.innerHTML = 'صلاحية <strong>المالك</strong> — متزامن لحظياً مع كل الموبايلات والشيت وتليجرام. تقدر تغيّر الباسووردات وتضيف أجهزة من <strong>الإعدادات والأجهزة</strong>.';
+          bannerText.innerHTML = 'صلاحية <strong>المالك</strong> — متزامن لحظياً مع كل الموبايلات. تقدر تغيّر الباسووردات وتضيف أجهزة من <strong>الإعدادات والأجهزة</strong>.';
         } else if (ui.role === 'staff') {
           dot.className = 'w-2 h-2 rounded-full bg-amber-400';
           label.textContent = 'الموظف (تبديل / خروج)';
@@ -1359,6 +1364,109 @@
         }
 
         document.getElementById('history-tbody').innerHTML = renderSessionRows(state.history);
+        renderArchives();
+      }
+
+      function renderArchives() {
+        const list = Array.isArray(state.archives) ? state.archives : [];
+        const badge = document.getElementById('archives-count-badge');
+        const host = document.getElementById('archives-list');
+        if (!badge || !host) return;
+        badge.textContent = String(list.length);
+
+        if (list.length === 0) {
+          host.innerHTML = `<div class="rounded-2xl bg-slate-900/60 border border-slate-800 px-4 py-6 text-center text-xs sm:text-sm text-slate-500">لا توجد أيام مؤرشفة بعد — عند الضغط على <strong>إغلاق وأرشفة اليوم</strong> سيُحفظ اليوم هنا كفولدر بتاريخه.</div>`;
+          return;
+        }
+
+        host.innerHTML = list.map((day) => {
+          const isOpen = ui.openArchiveId === day.id;
+          const sessions = Array.isArray(day.sessions) ? day.sessions : [];
+          const expenses = Array.isArray(day.expenses) ? day.expenses : [];
+          const net = Number(day.net || 0);
+          const netCls = net > 0 ? 'text-emerald-400' : net < 0 ? 'text-rose-400' : 'text-white';
+
+          let bodyHtml = '';
+          if (isOpen) {
+            const expHtml = expenses.length === 0
+              ? `<p class="text-xs text-slate-500">مفيش مصاريف في اليوم ده.</p>`
+              : expenses.map((ex) => `
+                  <div class="flex items-center justify-between gap-2 rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-1.5 text-xs">
+                    <span class="font-bold text-slate-200">${ex.title} <span class="text-slate-500 font-normal">(${formatTime(ex.createdAt)}${ex.addedBy ? ' • ' + ex.addedBy : ''})</span></span>
+                    <span class="font-extrabold text-rose-400 num">-${Number(ex.amount).toFixed(2)} ج</span>
+                  </div>
+                `).join('');
+
+            bodyHtml = `
+              <div class="border-t border-slate-800 p-4 space-y-4 bg-slate-950/40">
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between">
+                    <h4 class="text-xs font-extrabold text-slate-300">جلسات اليوم (<span class="num">${sessions.length}</span>)</h4>
+                    <button type="button" data-del-archive="${day.id}" class="text-[11px] font-bold text-rose-400 hover:text-rose-300 px-2 py-1 rounded-lg hover:bg-rose-950/50 transition">حذف هذا اليوم</button>
+                  </div>
+                  <div class="rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden">
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-xs sm:text-sm text-right">
+                        <thead class="bg-slate-950/70 text-slate-400 text-[11px]">
+                          <tr>
+                            <th class="px-3 py-2 font-bold">الجهاز</th>
+                            <th class="px-3 py-2 font-bold">البداية</th>
+                            <th class="px-3 py-2 font-bold">الإغلاق</th>
+                            <th class="px-3 py-2 font-bold">المدة</th>
+                            <th class="px-3 py-2 font-bold">تفاصيل</th>
+                            <th class="px-3 py-2 font-bold">الحساب</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-800/70">${renderSessionRows(sessions)}</tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+                <div class="space-y-1.5">
+                  <h4 class="text-xs font-extrabold text-slate-300">مصاريف اليوم (<span class="num">${expenses.length}</span>)</h4>
+                  ${expHtml}
+                </div>
+              </div>
+            `;
+          }
+
+          return `
+            <div class="rounded-2xl bg-slate-900/90 border ${isOpen ? 'border-blue-500/50' : 'border-slate-800'} overflow-hidden transition">
+              <button type="button" data-toggle-archive="${day.id}" class="w-full p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-right hover:bg-slate-800/40 transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-10 h-10 rounded-xl ${isOpen ? 'bg-blue-600/25 border-blue-500/40 text-blue-300' : 'bg-slate-800 border-slate-700 text-amber-300'} border flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"></path>
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+                      <span class="num">${day.date || '—'}</span>
+                      <span class="text-[11px] font-semibold text-slate-400">(${formatTime(day.closedAt)})</span>
+                    </p>
+                    <p class="text-xs text-slate-400">عدد الجلسات: <span class="num font-bold text-slate-200">${sessions.length}</span> • المصاريف: <span class="num font-bold text-slate-200">${expenses.length}</span></p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-4 text-xs sm:text-sm shrink-0">
+                  <div class="text-left sm:text-center">
+                    <p class="text-[10px] text-slate-400">إيراد</p>
+                    <p class="font-extrabold text-emerald-400 num">${Number(day.revenue || 0).toFixed(2)}</p>
+                  </div>
+                  <div class="text-left sm:text-center">
+                    <p class="text-[10px] text-slate-400">مصاريف</p>
+                    <p class="font-extrabold text-rose-400 num">${Number(day.expensesTotal || 0).toFixed(2)}</p>
+                  </div>
+                  <div class="text-left sm:text-center">
+                    <p class="text-[10px] text-slate-400">الصافي</p>
+                    <p class="font-extrabold ${netCls} num">${net.toFixed(2)}</p>
+                  </div>
+                  <span class="text-slate-400 text-sm">${isOpen ? '▲' : '▼'}</span>
+                </div>
+              </button>
+              ${bodyHtml}
+            </div>
+          `;
+        }).join('');
       }
 
       function renderSettings() {
@@ -1661,7 +1769,7 @@
         titleEl.value = '';
         amtEl.value = '';
         renderHistory();
-        showToast('تم إضافة المصروف وإرساله للشيت وتليجرام');
+        showToast('تم إضافة المصروف بنجاح');
       });
 
       document.getElementById('btn-staff-add-expense').addEventListener('click', () => {
@@ -1780,7 +1888,7 @@
             adminPin: pin,
             staffPin: staffPin
           });
-          showToast('تم حفظ الإعدادات وإرسال الباسوورد الجديد لتليجرام');
+          showToast('تم حفظ الإعدادات وتحديث كل الموبايلات');
         } else {
           showToast('تم حفظ الإعدادات وتحديث كل الموبايلات');
         }
@@ -1791,13 +1899,52 @@
           showToast('السجل فاضي أصلاً');
           return;
         }
-        openConfirm('تصفير حساب اليوم', 'متأكد إنك عايز تمسح الجلسات والمصاريف من سجل اليوم؟', () => {
-          state.history = [];
-          state.expenses = [];
-          persistState();
-          renderAll();
-          showToast('تم تصفير حساب اليوم');
-        });
+        const daily = getDailySummary();
+        const todayStr = new Date().toLocaleDateString('en-CA');
+        openConfirm(
+          'إغلاق وأرشفة اليوم',
+          `سيتم حفظ ${state.history.length} جلسة و${state.expenses.length} مصروف في فولدر بتاريخ ${todayStr} وبدء يوم جديد (الأجهزة الشغالة حالياً هتفضل مفتوحة).`,
+          () => {
+            if (!Array.isArray(state.archives)) state.archives = [];
+            const archiveEntry = {
+              id: `day-${Date.now()}`,
+              date: todayStr,
+              closedAt: Date.now(),
+              revenue: Number(daily.revenue.toFixed(2)),
+              expensesTotal: Number(daily.expenses.toFixed(2)),
+              net: Number(daily.net.toFixed(2)),
+              sessions: clone(state.history),
+              expenses: clone(state.expenses)
+            };
+            state.archives.unshift(archiveEntry);
+            state.history = [];
+            state.expenses = [];
+            ui.openArchiveId = archiveEntry.id;
+            persistState();
+            renderAll();
+            showToast(`تم حفظ اليوم في الأرشيف (${todayStr})`);
+          }
+        );
+      });
+
+      document.getElementById('archives-list').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('button[data-del-archive]');
+        if (delBtn) {
+          const aid = delBtn.dataset.delArchive;
+          openConfirm('حذف يوم من الأرشيف', 'متأكد إنك عايز تحذف فولدر اليوم ده نهائياً من الأرشيف؟', () => {
+            state.archives = (state.archives || []).filter((a) => a.id !== aid);
+            if (ui.openArchiveId === aid) ui.openArchiveId = null;
+            persistState();
+            renderArchives();
+            showToast('تم حذف اليوم من الأرشيف');
+          });
+          return;
+        }
+        const toggleBtn = e.target.closest('button[data-toggle-archive]');
+        if (!toggleBtn) return;
+        const aid = toggleBtn.dataset.toggleArchive;
+        ui.openArchiveId = ui.openArchiveId === aid ? null : aid;
+        renderArchives();
       });
 
       document.getElementById('btn-close-receipt').addEventListener('click', () => {
