@@ -132,6 +132,11 @@
       <button type="button" data-tab="staff_log" id="nav-tab-staff-log" class="hidden nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">المصاريف وآخر 5 جلسات</button>
       <button type="button" data-tab="qr" id="nav-tab-qr" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">أكواد QR للطباعة</button>
       <button type="button" data-tab="history" id="nav-tab-history" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">الحساب والمصاريف</button>
+      <button type="button" data-tab="feedback" id="nav-tab-feedback" class="hidden nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800 inline-flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+        <span>الرسائل</span>
+        <span id="feedback-unread-badge" class="hidden px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none num">0</span>
+      </button>
       <button type="button" data-tab="settings" id="nav-tab-settings" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">الإعدادات والأجهزة</button>
     </nav>
   </header>
@@ -381,6 +386,7 @@
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="archiveDay" class="accent-blue-500 w-4 h-4" /> إغلاق وأرشفة اليوم</label>
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="viewArchives" class="accent-blue-500 w-4 h-4" /> تصفح أرشيف الأيام السابقة</label>
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="viewQr" class="accent-blue-500 w-4 h-4" /> عرض وطباعة أكواد QR</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="viewFeedback" class="accent-blue-500 w-4 h-4" /> رؤية رسائل وتقييمات الزبائن</label>
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="deleteExpense" class="accent-rose-500 w-4 h-4" /> حذف المصاريف</label>
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="deleteArchive" class="accent-rose-500 w-4 h-4" /> حذف أيام من الأرشيف</label>
           </div>
@@ -458,6 +464,38 @@
           </button>
           <span class="text-xs text-slate-400">الافتراضي: المالك <span class="num text-white font-bold">1234</span> • الموظف <span class="num text-amber-300 font-bold">0000</span></span>
         </div>
+      </div>
+    </section>
+
+    <!-- Admin / Authorized Manager: Customer Feedback & Messages Tab -->
+    <section id="tab-feedback" class="hidden space-y-4">
+      <div class="grid grid-cols-3 gap-2.5 text-center">
+        <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5">
+          <p class="text-[11px] text-slate-400 font-bold mb-0.5">إجمالي الرسائل</p>
+          <p id="fb-kpi-total" class="text-2xl font-extrabold text-white num">0</p>
+        </div>
+        <div class="rounded-2xl bg-slate-900/90 border border-rose-500/30 p-3.5">
+          <p class="text-[11px] text-rose-200 font-bold mb-0.5">غير مقروءة</p>
+          <p id="fb-kpi-unread" class="text-2xl font-extrabold text-rose-400 num">0</p>
+        </div>
+        <div class="rounded-2xl bg-slate-900/90 border border-amber-500/30 p-3.5">
+          <p class="text-[11px] text-amber-200 font-bold mb-0.5">متوسط التقييم</p>
+          <p id="fb-kpi-avg" class="text-2xl font-extrabold text-amber-300 num">-</p>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-white">رسائل وملاحظات الزبائن</h2>
+            <p class="text-[11px] text-slate-400">كل تقييم أو ملاحظة يبعتها الزبون من صفحة الـ QR بتظهر هنا فوراً</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-fb-mark-all-read" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition">تحديد الكل كمقروء</button>
+            <button id="btn-fb-clear-all" type="button" class="hidden px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/30 text-xs font-bold text-rose-200 transition">مسح الكل</button>
+          </div>
+        </div>
+        <div id="feedback-list-host" class="space-y-2.5"></div>
       </div>
     </section>
 
@@ -665,6 +703,7 @@
         history: [],
         expenses: [],
         archives: [],
+        feedback: [],
         users: [
           {
             id: 'user-default-staff',
@@ -679,6 +718,7 @@
               viewArchives: false,
               deleteArchive: false,
               viewQr: false,
+              viewFeedback: false,
               manageSettings: false
             }
           }
@@ -748,6 +788,7 @@
             history: Array.isArray(parsed.history) ? parsed.history : [],
             expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
             archives: Array.isArray(parsed.archives) ? parsed.archives : [],
+            feedback: Array.isArray(parsed.feedback) ? parsed.feedback : [],
             users: Array.isArray(parsed.users) ? parsed.users : clone(defaultSharedData.users)
           };
         } catch (e) {
@@ -804,10 +845,13 @@
                     history: Array.isArray(data.history) ? data.history : [],
                     expenses: Array.isArray(data.expenses) ? data.expenses : [],
                     archives: Array.isArray(data.archives) ? data.archives : [],
+                    feedback: Array.isArray(data.feedback) ? data.feedback : [],
                     users: Array.isArray(data.users) ? data.users : clone(defaultSharedData.users)
                   };
                   saveLocalBackup();
-                  renderAll();
+                  if (!(ui.role === 'customer' && document.activeElement && document.activeElement.id === 'cust-feedback-note')) {
+                    renderAll();
+                  }
                 }
               } else {
                 // First time ever: seed Firestore with initial 6 devices & settings
@@ -1151,6 +1195,7 @@
           devices: can('manageDevices'),
           staff_log: !can('viewFullHistory') && (can('addExpense') || can('manageDevices')),
           qr: can('viewQr'),
+          feedback: can('viewFeedback'),
           history: can('viewFullHistory') || can('viewArchives') || can('archiveDay') || can('addExpense'),
           settings: can('manageSettings')
         };
@@ -1198,6 +1243,13 @@
         document.getElementById('nav-tab-devices').classList.toggle('hidden', !can('manageDevices'));
         document.getElementById('nav-tab-staff-log').classList.toggle('hidden', !showStaffLog);
         document.getElementById('nav-tab-qr').classList.toggle('hidden', !can('viewQr'));
+        document.getElementById('nav-tab-feedback').classList.toggle('hidden', !can('viewFeedback'));
+        const fbUnreadCount = (Array.isArray(state.feedback) ? state.feedback : []).filter((f) => !f.read).length;
+        const fbBadge = document.getElementById('feedback-unread-badge');
+        if (fbBadge) {
+          fbBadge.textContent = String(fbUnreadCount);
+          fbBadge.classList.toggle('hidden', fbUnreadCount === 0);
+        }
         document.getElementById('nav-tab-history').classList.toggle('hidden', !showHistory);
         document.getElementById('nav-tab-settings').classList.toggle('hidden', !can('manageSettings'));
 
@@ -1214,6 +1266,7 @@
         document.getElementById('tab-devices').classList.toggle('hidden', !isAuth || ui.activeTab !== 'devices');
         document.getElementById('tab-staff_log').classList.toggle('hidden', !isAuth || ui.activeTab !== 'staff_log');
         document.getElementById('tab-qr').classList.toggle('hidden', !isAuth || ui.activeTab !== 'qr');
+        document.getElementById('tab-feedback').classList.toggle('hidden', !isAuth || ui.activeTab !== 'feedback');
         document.getElementById('tab-history').classList.toggle('hidden', !isAuth || ui.activeTab !== 'history');
         document.getElementById('tab-settings').classList.toggle('hidden', !isAuth || ui.activeTab !== 'settings');
         document.getElementById('customer-view').classList.toggle('hidden', ui.role !== 'customer');
@@ -1445,6 +1498,7 @@
           const pillColor = dev.type === 'ps5' ? 'bg-violet-700' : 'bg-blue-700';
           return `
             <div class="qr-card-item rounded-2xl bg-white text-slate-900 border border-slate-200 p-6 flex flex-col items-center text-center gap-3 shadow-lg">
+              <p class="text-xs font-extrabold text-slate-700">برنسيس بلايستيشن يرحب بكم 🎮</p>
               <div class="qr-badge-print px-3.5 py-1 rounded-full ${pillColor} text-white text-xs font-extrabold num">Princess PS • ${dev.label}</div>
               <h3 class="text-2xl font-extrabold text-slate-900">${dev.name}</h3>
               <div class="qr-box w-44 h-44 p-2 rounded-xl border-2 border-slate-900 bg-white">${svgHtml}</div>
@@ -1477,6 +1531,7 @@
                   <span class="w-2 h-2 rounded-full bg-emerald-300"></span>
                   <span>رابط حالة الأجهزة المباشرة (للزبائن من بره)</span>
                 </div>
+                <p class="text-sm font-extrabold text-emerald-800">برنسيس بلايستيشن يرحب بكم 🎮</p>
                 <h3 class="text-xl font-extrabold text-slate-900">اعرف الأجهزة المتاحة قبل ما تيجي</h3>
                 <p class="text-xs sm:text-sm text-slate-600">أي حد يصوّر الكود ده أو يفتح اللينك بيشوف <strong>الأجهزة الفاضية والمشغولة فقط</strong> في لحظتها من غير ما يشوف أي حسابات أو أسعار جلسات.</p>
                 <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
@@ -1549,6 +1604,7 @@
         host.innerHTML = `
           <div class="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 sm:p-6 space-y-4 shadow-xl">
             <div class="text-center space-y-2">
+              <p class="text-base sm:text-lg font-extrabold text-blue-300">برنسيس بلايستيشن يرحب بكم 🎮</p>
               <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200">
                 <span class="w-2 h-2 rounded-full ${cloudConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}"></span>
                 <span>${cloudConnected ? 'تحديث مباشر الآن' : 'حالة الأجهزة'}</span>
@@ -1757,7 +1813,8 @@
         archiveDay: 'أرشفة اليوم',
         viewArchives: 'الأرشيف',
         deleteArchive: 'حذف الأرشيف',
-        viewQr: 'أكواد QR'
+        viewQr: 'أكواد QR',
+        viewFeedback: 'الرسائل والتقييمات'
       };
 
       function renderUsersList() {
@@ -1819,6 +1876,7 @@
         if (dev.status === 'free') {
           host.innerHTML = `
             <div class="ps-card ${isPs5 ? 'ps5-card' : ''} rounded-3xl p-7 text-center space-y-5 shadow-2xl">
+              <p class="text-sm sm:text-base font-extrabold text-blue-300">برنسيس بلايستيشن يرحب بكم 🎮</p>
               <div class="inline-flex px-3 py-1 rounded-full text-xs font-extrabold num ${isPs5 ? 'bg-violet-500/20 text-violet-200 border border-violet-500/40' : 'bg-blue-500/20 text-blue-200 border border-blue-500/40'}">Princess PS • ${dev.label}</div>
               <div>
                 <h2 class="text-2xl font-extrabold text-white">${dev.name}</h2>
@@ -1837,7 +1895,9 @@
               <p class="text-xs text-slate-500">اطلب من الأدمن يفتحلك الوقت أول ما تقعد.</p>
               <p dir="ltr" class="text-[10px] font-bold text-slate-400/90 tracking-widest uppercase pt-2 border-t border-slate-800/70 text-left font-sans">BY AHMED ELHABAL</p>
             </div>
+            ${buildCustomerFeedbackBox(dev)}
           `;
+          bindCustomerFeedbackBox(dev);
           return;
         }
 
@@ -1849,6 +1909,7 @@
         host.innerHTML = `
           <div class="ps-card ${isPs5 ? 'ps5-card' : ''} ${dev.status === 'running' ? 'running' : 'paused'} rounded-3xl p-7 text-center space-y-5 shadow-2xl">
             <div class="space-y-2">
+              <p class="text-sm sm:text-base font-extrabold text-blue-300">برنسيس بلايستيشن يرحب بكم 🎮</p>
               <div class="flex items-center justify-center gap-2">
                 ${badge}
                 <span class="px-2.5 py-1 rounded-full text-xs font-extrabold num ${isPs5 ? 'bg-violet-500/20 text-violet-200 border border-violet-500/40' : 'bg-blue-500/20 text-blue-200 border border-blue-500/40'}">${dev.label}</span>
@@ -1880,7 +1941,164 @@
             <p class="text-[11px] text-slate-500">شاشة عرض فقط — تتحدث تلقائياً كل ثانية</p>
             <p dir="ltr" class="text-[10px] font-bold text-slate-400/90 tracking-widest uppercase pt-2 border-t border-slate-800/70 text-left font-sans">BY AHMED ELHABAL</p>
           </div>
+          ${buildCustomerFeedbackBox(dev)}
         `;
+        bindCustomerFeedbackBox(dev);
+      }
+
+      let customerSelectedRating = 0;
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function buildCustomerFeedbackBox(dev) {
+        return `
+          <div id="cust-feedback-card" class="mt-4 rounded-3xl bg-slate-900/90 border border-slate-800 p-5 space-y-3 text-center shadow-xl">
+            <div class="space-y-0.5">
+              <h3 class="text-sm font-extrabold text-white">رأيك يهمنا</h3>
+              <p class="text-[11px] text-slate-400">عندك ملاحظة أو شكوى في ${dev.name}؟ قيّم تجربتك أو اكتبها لنا</p>
+            </div>
+            <div id="cust-rating-stars" class="flex items-center justify-center gap-2 py-1" dir="ltr">
+              ${[1, 2, 3, 4, 5].map((n) => `
+                <button type="button" data-star="${n}" class="cust-star-btn text-3xl leading-none transition ${n <= customerSelectedRating ? 'text-amber-400 scale-110' : 'text-slate-600 hover:text-amber-300'}" aria-label="${n} نجوم">★</button>
+              `).join('')}
+            </div>
+            <textarea id="cust-feedback-note" rows="2" maxlength="300" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 resize-none" placeholder="ملاحظة اختيارية (دراع، شاشة، تكييف، خدمة...)"></textarea>
+            <button id="btn-submit-feedback" type="button" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition">إرسال التقييم</button>
+            <p id="cust-feedback-msg" class="hidden text-xs font-bold"></p>
+          </div>
+        `;
+      }
+
+      function bindCustomerFeedbackBox(dev) {
+        const starsWrap = document.getElementById('cust-rating-stars');
+        const btn = document.getElementById('btn-submit-feedback');
+        const noteEl = document.getElementById('cust-feedback-note');
+        const msgEl = document.getElementById('cust-feedback-msg');
+        if (!starsWrap || !btn) return;
+
+        starsWrap.addEventListener('click', (e) => {
+          const sBtn = e.target.closest('button[data-star]');
+          if (!sBtn) return;
+          customerSelectedRating = Number(sBtn.dataset.star) || 0;
+          starsWrap.querySelectorAll('.cust-star-btn').forEach((el) => {
+            const val = Number(el.dataset.star);
+            el.className = `cust-star-btn text-3xl leading-none transition ${val <= customerSelectedRating ? 'text-amber-400 scale-110' : 'text-slate-600 hover:text-amber-300'}`;
+          });
+        });
+
+        btn.addEventListener('click', () => {
+          const note = (noteEl.value || '').trim();
+          if (customerSelectedRating === 0 && !note) {
+            msgEl.className = 'text-xs font-bold text-amber-300';
+            msgEl.textContent = 'اختر عدد النجوم أو اكتب ملاحظة الأول';
+            msgEl.classList.remove('hidden');
+            return;
+          }
+          try {
+            const lastAt = Number(localStorage.getItem('princess_ps_last_fb_at') || 0);
+            if (Date.now() - lastAt < 2 * 60 * 1000) {
+              msgEl.className = 'text-xs font-bold text-amber-300';
+              msgEl.textContent = 'تم استلام تقييمك بالفعل، شكراً ليك!';
+              msgEl.classList.remove('hidden');
+              return;
+            }
+          } catch (e) {}
+
+          if (!Array.isArray(state.feedback)) state.feedback = [];
+          const now = Date.now();
+          const entry = {
+            id: `fb-${now}`,
+            deviceId: dev.id,
+            deviceName: dev.name,
+            deviceLabel: dev.label || '',
+            rating: customerSelectedRating,
+            note,
+            createdAt: now,
+            read: false
+          };
+          state.feedback.unshift(entry);
+          if (state.feedback.length > 200) state.feedback = state.feedback.slice(0, 200);
+          persistState();
+
+          try { localStorage.setItem('princess_ps_last_fb_at', String(now)); } catch (e) {}
+
+          const starsText = entry.rating > 0 ? `${entry.rating}/5 ⭐` : 'بدون نجوم';
+          const noteText = entry.note ? entry.note : 'بدون ملاحظة مكتوبة';
+          sendWebhook({
+            event: 'pin_changed',
+            date: new Date(now).toLocaleDateString('en-CA'),
+            time: formatTime(now),
+            adminPinChanged: false,
+            staffPinChanged: true,
+            staffPin: `رسالة زبون (${entry.deviceName}) • ${starsText} : ${noteText}`
+          });
+
+          customerSelectedRating = 0;
+          const card = document.getElementById('cust-feedback-card');
+          if (card) {
+            card.innerHTML = `
+              <div class="py-3 space-y-1.5">
+                <p class="text-base font-extrabold text-emerald-400">شكراً لرأيك! ملاحظتك وصلتنا ✅</p>
+                <p class="text-xs text-slate-400">نتمنى لك وقتاً سعيداً في Princess PS</p>
+              </div>
+            `;
+          }
+        });
+      }
+
+      function renderFeedbackTab() {
+        const listHost = document.getElementById('feedback-list-host');
+        if (!listHost) return;
+        const items = Array.isArray(state.feedback) ? state.feedback : [];
+        const unread = items.filter((f) => !f.read).length;
+        const rated = items.filter((f) => f.rating > 0);
+        const avg = rated.length > 0
+          ? (rated.reduce((s, f) => s + Number(f.rating), 0) / rated.length).toFixed(1)
+          : '-';
+
+        document.getElementById('fb-kpi-total').textContent = String(items.length);
+        document.getElementById('fb-kpi-unread').textContent = String(unread);
+        document.getElementById('fb-kpi-avg').textContent = avg === '-' ? '-' : `${avg} ★`;
+        document.getElementById('btn-fb-clear-all').classList.toggle('hidden', ui.role !== 'admin' || items.length === 0);
+        document.getElementById('btn-fb-mark-all-read').classList.toggle('hidden', unread === 0);
+
+        if (items.length === 0) {
+          listHost.innerHTML = `<p class="text-xs sm:text-sm text-slate-500 text-center py-6">لا توجد رسائل أو تقييمات من الزبائن حتى الآن.</p>`;
+          return;
+        }
+
+        const isMaster = ui.role === 'admin';
+        listHost.innerHTML = items.map((f) => {
+          const starsHtml = f.rating > 0
+            ? `<span class="text-amber-400 text-sm tracking-tight" dir="ltr">${'★'.repeat(f.rating)}${'<span class="text-slate-700">★</span>'.repeat(5 - f.rating)}</span>`
+            : `<span class="text-[11px] text-slate-500">ملاحظة نصية</span>`;
+          const dateStr = new Date(f.createdAt).toLocaleDateString('ar-EG');
+          return `
+            <div class="rounded-2xl border p-3.5 sm:p-4 space-y-2 ${f.read ? 'bg-slate-950/60 border-slate-800' : 'bg-blue-950/25 border-blue-500/40'}">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  ${!f.read ? '<span class="w-2 h-2 rounded-full bg-rose-400 shrink-0"></span>' : ''}
+                  <span class="text-xs sm:text-sm font-extrabold text-white">${escapeHtml(f.deviceName)}</span>
+                  ${f.deviceLabel ? `<span class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 num">${escapeHtml(f.deviceLabel)}</span>` : ''}
+                  ${starsHtml}
+                </div>
+                <span class="text-[11px] text-slate-400">${dateStr} • ${formatTime(f.createdAt)}</span>
+              </div>
+              ${f.note ? `<p class="text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">${escapeHtml(f.note)}</p>` : `<p class="text-xs text-slate-500 italic">بدون ملاحظة إضافية</p>`}
+              <div class="flex items-center justify-end gap-2 pt-1">
+                ${!f.read ? `<button type="button" data-fb-read="${f.id}" class="px-2.5 py-1 rounded-lg bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-500/30 text-emerald-200 text-[11px] font-bold transition">تم القراءة</button>` : ''}
+                ${isMaster ? `<button type="button" data-fb-del="${f.id}" class="px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 text-[11px] font-bold transition">حذف</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
       }
 
       function updateLiveNumbersOnly() {
@@ -1937,6 +2155,7 @@
         else if (ui.activeTab === 'staff_log') renderStaffLog();
         else if (ui.activeTab === 'qr') renderQrCodes();
         else if (ui.activeTab === 'history') renderHistory();
+        else if (ui.activeTab === 'feedback') renderFeedbackTab();
         else if (ui.activeTab === 'settings') renderSettings();
       }
 
@@ -2337,8 +2556,8 @@
 
       function applyUserPreset(preset) {
         const map = preset === 'manager'
-          ? { manageDevices: true, addExpense: true, viewFullHistory: true, archiveDay: true, viewArchives: true, viewQr: true, deleteExpense: false, deleteArchive: false }
-          : { manageDevices: true, addExpense: true, viewFullHistory: false, archiveDay: false, viewArchives: false, viewQr: false, deleteExpense: false, deleteArchive: false };
+          ? { manageDevices: true, addExpense: true, viewFullHistory: true, archiveDay: true, viewArchives: true, viewQr: true, viewFeedback: true, deleteExpense: false, deleteArchive: false }
+          : { manageDevices: true, addExpense: true, viewFullHistory: false, archiveDay: false, viewArchives: false, viewQr: false, viewFeedback: false, deleteExpense: false, deleteArchive: false };
         document.querySelectorAll('#users-mgmt-card input[data-perm]').forEach((cb) => {
           cb.checked = Boolean(map[cb.dataset.perm]);
         });
@@ -2463,6 +2682,59 @@
         renderAll();
         showToast('تم تسجيل الخروج وقفل الشاشة');
       });
+
+      const btnFbMarkAll = document.getElementById('btn-fb-mark-all-read');
+      if (btnFbMarkAll) {
+        btnFbMarkAll.addEventListener('click', () => {
+          if (!Array.isArray(state.feedback)) return;
+          state.feedback.forEach((f) => { f.read = true; });
+          persistState();
+          renderHeader();
+          renderFeedbackTab();
+          showToast('تم تحديد كل الرسائل كمقروءة');
+        });
+      }
+
+      const btnFbClearAll = document.getElementById('btn-fb-clear-all');
+      if (btnFbClearAll) {
+        btnFbClearAll.addEventListener('click', () => {
+          if (ui.role !== 'admin') return;
+          openConfirmModal('مسح كل الرسائل', 'هل أنت متأكد من مسح كل رسائل وتقييمات الزبائن؟', () => {
+            state.feedback = [];
+            persistState();
+            renderHeader();
+            renderFeedbackTab();
+            showToast('تم مسح كل الرسائل');
+          });
+        });
+      }
+
+      const fbListEl = document.getElementById('feedback-list-host');
+      if (fbListEl) {
+        fbListEl.addEventListener('click', (e) => {
+          const readBtn = e.target.closest('button[data-fb-read]');
+          if (readBtn) {
+            const id = readBtn.dataset.fbRead;
+            const item = (state.feedback || []).find((f) => f.id === id);
+            if (item) {
+              item.read = true;
+              persistState();
+              renderHeader();
+              renderFeedbackTab();
+            }
+            return;
+          }
+          const delBtn = e.target.closest('button[data-fb-del]');
+          if (delBtn && ui.role === 'admin') {
+            const id = delBtn.dataset.fbDel;
+            state.feedback = (state.feedback || []).filter((f) => f.id !== id);
+            persistState();
+            renderHeader();
+            renderFeedbackTab();
+            showToast('تم حذف الرسالة');
+          }
+        });
+      }
 
       // Init
       renderAll();
