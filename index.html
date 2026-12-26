@@ -355,6 +355,42 @@
         <div id="manage-devices-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1"></div>
       </div>
 
+      <!-- Dynamic Users & Custom Permissions Management (Master Only) -->
+      <div id="users-mgmt-card" class="rounded-2xl bg-slate-900/90 border border-amber-500/30 p-5 space-y-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-white mb-1">إدارة المستخدمين والصلاحيات</h2>
+          <p class="text-xs text-slate-400">أضف أي عدد من الموظفين أو المشرفين، وحدد بالضبط إيه اللي كل واحد يقدر يعمله بباسوورده الخاص.</p>
+        </div>
+
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="new-user-name" type="text" class="rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500" placeholder="اسم المستخدم (مثلاً: أحمد / مشرف مسائي)" />
+            <input id="new-user-pin" type="text" maxlength="8" dir="ltr" class="rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white num focus:outline-none focus:border-amber-500" placeholder="الباسوورد / PIN (مثلاً 5555)" />
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap text-xs">
+            <span class="text-slate-400 font-bold">قالب سريع:</span>
+            <button type="button" id="btn-preset-cashier" class="px-2.5 py-1 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-200 font-bold hover:bg-amber-600/30 transition">موظف / كاشير</button>
+            <button type="button" id="btn-preset-manager" class="px-2.5 py-1 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-200 font-bold hover:bg-blue-600/30 transition">مشرف / أدمن تاني</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-200 pt-1">
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="manageDevices" checked class="accent-blue-500 w-4 h-4" /> تشغيل وإغلاق الأجهزة</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="addExpense" checked class="accent-blue-500 w-4 h-4" /> إضافة مصاريف</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="viewFullHistory" class="accent-blue-500 w-4 h-4" /> رؤية كل حساب وإيراد اليوم</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="archiveDay" class="accent-blue-500 w-4 h-4" /> إغلاق وأرشفة اليوم</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="viewArchives" class="accent-blue-500 w-4 h-4" /> تصفح أرشيف الأيام السابقة</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="viewQr" class="accent-blue-500 w-4 h-4" /> عرض وطباعة أكواد QR</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="deleteExpense" class="accent-rose-500 w-4 h-4" /> حذف المصاريف</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="deleteArchive" class="accent-rose-500 w-4 h-4" /> حذف أيام من الأرشيف</label>
+          </div>
+
+          <button id="btn-add-user" type="button" class="w-full sm:w-auto px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold transition">+ إضافة المستخدم</button>
+        </div>
+
+        <div id="users-list" class="space-y-2"></div>
+      </div>
+
       <!-- Rates, PINs & Webhook -->
       <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-5">
         <div>
@@ -439,6 +475,15 @@
     </section>
 
   </main>
+
+  <!-- Footer Credit -->
+  <footer class="no-print py-4 px-4 border-t border-slate-800/50">
+    <div class="max-w-5xl mx-auto flex justify-end">
+      <p dir="ltr" class="text-[11px] font-bold text-slate-400 tracking-widest uppercase font-sans">
+        BY <span class="text-slate-200">AHMED ELHABAL</span>
+      </p>
+    </div>
+  </footer>
 
   <!-- Role Switcher & PIN Modal -->
   <div id="role-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -599,7 +644,25 @@
         devices: createDefaultDevices(),
         history: [],
         expenses: [],
-        archives: []
+        archives: [],
+        users: [
+          {
+            id: 'user-default-staff',
+            name: 'كاشير / موظف',
+            pin: '0000',
+            perms: {
+              manageDevices: true,
+              addExpense: true,
+              deleteExpense: false,
+              viewFullHistory: false,
+              archiveDay: false,
+              viewArchives: false,
+              deleteArchive: false,
+              viewQr: false,
+              manageSettings: false
+            }
+          }
+        ]
       };
 
       function clone(obj) {
@@ -630,7 +693,8 @@
         deviceFilter: 'all',
         customerDeviceId: qrHashMatch ? Number(qrHashMatch[1]) : 1,
         qrStrictMode: isQrLocked,
-        openArchiveId: null
+        openArchiveId: null,
+        currentUser: null // null | { id, name, isMaster, perms }
       };
 
       // Shared lounge state (synced in real time via Firestore)
@@ -662,7 +726,8 @@
             devices: parsed.devices,
             history: Array.isArray(parsed.history) ? parsed.history : [],
             expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
-            archives: Array.isArray(parsed.archives) ? parsed.archives : []
+            archives: Array.isArray(parsed.archives) ? parsed.archives : [],
+            users: Array.isArray(parsed.users) ? parsed.users : clone(defaultSharedData.users)
           };
         } catch (e) {
           return clone(defaultSharedData);
@@ -717,7 +782,8 @@
                     devices: data.devices,
                     history: Array.isArray(data.history) ? data.history : [],
                     expenses: Array.isArray(data.expenses) ? data.expenses : [],
-                    archives: Array.isArray(data.archives) ? data.archives : []
+                    archives: Array.isArray(data.archives) ? data.archives : [],
+                    users: Array.isArray(data.users) ? data.users : clone(defaultSharedData.users)
                   };
                   saveLocalBackup();
                   renderAll();
@@ -922,7 +988,7 @@
           deviceId: dev.id,
           deviceType: dev.label,
           deviceName: `${dev.label} • ${dev.name}`,
-          closedBy: ui.role === 'staff' ? 'موظف' : 'المالك',
+          closedBy: getCurrentActorName(),
           startedAt: dev.startedAt,
           endedAt: now,
           singleMs: totals.singleMs,
@@ -1032,11 +1098,48 @@
         document.getElementById('confirm-modal').classList.remove('hidden');
       }
 
+      const ALL_PERMS = {
+        manageDevices: true,
+        addExpense: true,
+        deleteExpense: true,
+        viewFullHistory: true,
+        archiveDay: true,
+        viewArchives: true,
+        deleteArchive: true,
+        viewQr: true,
+        manageSettings: true
+      };
+
+      function can(perm) {
+        if (ui.role === 'admin') return true;
+        if (ui.role === 'user' && ui.currentUser && ui.currentUser.perms) {
+          return Boolean(ui.currentUser.perms[perm]);
+        }
+        return false;
+      }
+
+      function getCurrentActorName() {
+        if (ui.role === 'admin') return 'المالك';
+        if (ui.role === 'user' && ui.currentUser && ui.currentUser.name) return ui.currentUser.name;
+        return 'موظف';
+      }
+
       function ensureValidTabForRole() {
-        if (ui.role === 'staff') {
-          if (ui.activeTab !== 'devices' && ui.activeTab !== 'staff_log') ui.activeTab = 'devices';
-        } else if (ui.role === 'admin') {
-          if (ui.activeTab === 'staff_log') ui.activeTab = 'history';
+        if (ui.role === 'locked' || ui.role === 'customer') return;
+        const allowed = {
+          devices: can('manageDevices'),
+          staff_log: !can('viewFullHistory') && (can('addExpense') || can('manageDevices')),
+          qr: can('viewQr'),
+          history: can('viewFullHistory') || can('viewArchives') || can('archiveDay') || can('addExpense'),
+          settings: can('manageSettings')
+        };
+        if (ui.role === 'admin' && ui.activeTab === 'staff_log') ui.activeTab = 'history';
+        if (!allowed[ui.activeTab]) {
+          if (allowed.devices) ui.activeTab = 'devices';
+          else if (allowed.history) ui.activeTab = 'history';
+          else if (allowed.staff_log) ui.activeTab = 'staff_log';
+          else if (allowed.qr) ui.activeTab = 'qr';
+          else if (allowed.settings) ui.activeTab = 'settings';
         }
       }
 
@@ -1053,7 +1156,7 @@
         const banner = document.getElementById('sync-note');
         const bannerText = document.getElementById('role-banner-text');
 
-        const isAuth = ui.role === 'admin' || ui.role === 'staff';
+        const isAuth = ui.role === 'admin' || ui.role === 'user';
         nav.classList.toggle('hidden', !isAuth);
         document.getElementById('btn-open-role-modal').classList.toggle('hidden', ui.role === 'locked');
         document.getElementById('nav-tab-devices').textContent = `الأجهزة (${state.devices.length})`;
@@ -1062,12 +1165,13 @@
           dot.className = 'w-2 h-2 rounded-full bg-blue-400';
           label.textContent = 'المالك (تبديل / خروج)';
           banner.className = 'no-print rounded-xl border border-blue-500/25 bg-blue-950/30 px-4 py-2.5 text-xs sm:text-sm text-blue-200 flex items-start gap-2.5';
-          bannerText.innerHTML = 'صلاحية <strong>المالك</strong> — متزامن لحظياً مع كل الموبايلات. تقدر تغيّر الباسووردات وتضيف أجهزة من <strong>الإعدادات والأجهزة</strong>.';
-        } else if (ui.role === 'staff') {
+          bannerText.innerHTML = 'صلاحية <strong>المالك / الماستر</strong> — متزامن لحظياً مع كل الموبايلات. تقدر تضيف مستخدمين وتحدد صلاحياتهم من <strong>الإعدادات والأجهزة</strong>.';
+        } else if (ui.role === 'user') {
+          const uname = getCurrentActorName();
           dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-          label.textContent = 'الموظف (تبديل / خروج)';
+          label.textContent = `${uname} (خروج)`;
           banner.className = 'no-print rounded-xl border border-amber-500/30 bg-amber-950/25 px-4 py-2.5 text-xs sm:text-sm text-amber-200 flex items-start gap-2.5';
-          bannerText.innerHTML = 'صلاحية <strong>الموظف / الكاشير</strong> — متاح لك الأجهزة، إضافة مصروف، وعرض <strong>آخر 5 جلسات فقط</strong>.';
+          bannerText.innerHTML = `أهلاً <strong>${uname}</strong> — الشاشة مخصصة حسب الصلاحيات الممنوحة لك من المالك.`;
         } else if (ui.role === 'customer') {
           dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
           label.textContent = ui.qrStrictMode ? 'دخول الإدارة' : 'الزبون (دخول)';
@@ -1076,14 +1180,17 @@
           banner.className = 'no-print hidden';
         }
 
-        document.getElementById('nav-tab-staff-log').classList.toggle('hidden', ui.role !== 'staff');
-        document.getElementById('nav-tab-qr').classList.toggle('hidden', ui.role !== 'admin');
-        document.getElementById('nav-tab-history').classList.toggle('hidden', ui.role !== 'admin');
-        document.getElementById('nav-tab-settings').classList.toggle('hidden', ui.role !== 'admin');
+        const showStaffLog = isAuth && !can('viewFullHistory') && (can('addExpense') || can('manageDevices'));
+        const showHistory = isAuth && (can('viewFullHistory') || can('viewArchives') || can('archiveDay'));
+        document.getElementById('nav-tab-devices').classList.toggle('hidden', !can('manageDevices'));
+        document.getElementById('nav-tab-staff-log').classList.toggle('hidden', !showStaffLog);
+        document.getElementById('nav-tab-qr').classList.toggle('hidden', !can('viewQr'));
+        document.getElementById('nav-tab-history').classList.toggle('hidden', !showHistory);
+        document.getElementById('nav-tab-settings').classList.toggle('hidden', !can('manageSettings'));
 
         document.querySelectorAll('.nav-tab').forEach((btn) => {
           const active = btn.dataset.tab === ui.activeTab;
-          const activeClass = ui.role === 'staff'
+          const activeClass = ui.role === 'user'
             ? 'nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition bg-amber-600 text-white'
             : 'nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition bg-blue-600 text-white';
           const hiddenClass = btn.classList.contains('hidden') ? ' hidden' : '';
@@ -1092,10 +1199,10 @@
 
         document.getElementById('login-screen').classList.toggle('hidden', ui.role !== 'locked');
         document.getElementById('tab-devices').classList.toggle('hidden', !isAuth || ui.activeTab !== 'devices');
-        document.getElementById('tab-staff_log').classList.toggle('hidden', ui.role !== 'staff' || ui.activeTab !== 'staff_log');
-        document.getElementById('tab-qr').classList.toggle('hidden', ui.role !== 'admin' || ui.activeTab !== 'qr');
-        document.getElementById('tab-history').classList.toggle('hidden', ui.role !== 'admin' || ui.activeTab !== 'history');
-        document.getElementById('tab-settings').classList.toggle('hidden', ui.role !== 'admin' || ui.activeTab !== 'settings');
+        document.getElementById('tab-staff_log').classList.toggle('hidden', !isAuth || ui.activeTab !== 'staff_log');
+        document.getElementById('tab-qr').classList.toggle('hidden', !isAuth || ui.activeTab !== 'qr');
+        document.getElementById('tab-history').classList.toggle('hidden', !isAuth || ui.activeTab !== 'history');
+        document.getElementById('tab-settings').classList.toggle('hidden', !isAuth || ui.activeTab !== 'settings');
         document.getElementById('customer-view').classList.toggle('hidden', ui.role !== 'customer');
       }
 
@@ -1130,7 +1237,7 @@
 
       function renderDevices() {
         renderFilterBar();
-        const isStaff = ui.role === 'staff';
+        const isStaff = !can('viewFullHistory');
         const kpiGrid = document.getElementById('kpi-grid');
         kpiGrid.className = isStaff ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-2 sm:grid-cols-4 gap-3';
         document.getElementById('kpi-revenue-card').classList.toggle('hidden', isStaff);
@@ -1330,12 +1437,16 @@
               <p class="text-sm font-bold text-slate-700">امسح الكود لمعرفة الوقت والحساب</p>
               <p class="text-xs text-slate-600">فردي <span class="num font-bold">${rates.single}</span> ج/س • مالتي <span class="num font-bold">${rates.multi}</span> ج/س</p>
               <span class="text-[10px] text-slate-400 num break-all">${targetUrl}</span>
+              <span dir="ltr" class="text-[10px] font-extrabold text-slate-500 tracking-widest uppercase pt-1.5 border-t border-slate-200 w-full text-left font-sans">BY AHMED ELHABAL</span>
             </div>
           `;
         }).join('');
       }
 
       function renderHistory() {
+        document.getElementById('btn-clear-history').classList.toggle('hidden', !can('archiveDay'));
+        document.getElementById('expense-title').closest('.rounded-2xl').classList.toggle('hidden', !can('addExpense'));
+        document.getElementById('archives-list').closest('.space-y-3').classList.toggle('hidden', !can('viewArchives'));
         const daily = getDailySummary();
         document.getElementById('sum-revenue').textContent = daily.revenue.toFixed(2);
         document.getElementById('sum-sessions').textContent = String(state.history.length);
@@ -1357,7 +1468,7 @@
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 <span class="font-extrabold text-rose-400 num">-${Number(ex.amount).toFixed(2)} ج</span>
-                <button type="button" data-del-expense="${ex.id}" class="text-slate-500 hover:text-rose-400 text-xs font-bold px-1.5 py-0.5 rounded-lg hover:bg-rose-950/50 transition">حذف</button>
+                ${can('deleteExpense') ? `<button type="button" data-del-expense="${ex.id}" class="text-slate-500 hover:text-rose-400 text-xs font-bold px-1.5 py-0.5 rounded-lg hover:bg-rose-950/50 transition">حذف</button>` : ''}
               </div>
             </div>
           `).join('');
@@ -1402,7 +1513,7 @@
                 <div class="space-y-2">
                   <div class="flex items-center justify-between">
                     <h4 class="text-xs font-extrabold text-slate-300">جلسات اليوم (<span class="num">${sessions.length}</span>)</h4>
-                    <button type="button" data-del-archive="${day.id}" class="text-[11px] font-bold text-rose-400 hover:text-rose-300 px-2 py-1 rounded-lg hover:bg-rose-950/50 transition">حذف هذا اليوم</button>
+                    ${can('deleteArchive') ? `<button type="button" data-del-archive="${day.id}" class="text-[11px] font-bold text-rose-400 hover:text-rose-300 px-2 py-1 rounded-lg hover:bg-rose-950/50 transition">حذف هذا اليوم</button>` : ''}
                   </div>
                   <div class="rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden">
                     <div class="overflow-x-auto">
@@ -1497,6 +1608,46 @@
             </div>
           `;
         }).join('');
+        renderUsersList();
+      }
+
+      const PERM_LABELS = {
+        manageDevices: 'الأجهزة',
+        addExpense: 'إضافة مصروف',
+        deleteExpense: 'حذف مصروف',
+        viewFullHistory: 'كل الحسابات',
+        archiveDay: 'أرشفة اليوم',
+        viewArchives: 'الأرشيف',
+        deleteArchive: 'حذف الأرشيف',
+        viewQr: 'أكواد QR'
+      };
+
+      function renderUsersList() {
+        const host = document.getElementById('users-list');
+        if (!host) return;
+        const users = Array.isArray(state.users) ? state.users : [];
+        if (users.length === 0) {
+          host.innerHTML = `<p class="text-xs text-slate-500">لا يوجد مستخدمين مضافين حالياً (المالك فقط).</p>`;
+          return;
+        }
+        host.innerHTML = users.map((u) => {
+          const tags = Object.keys(PERM_LABELS)
+            .filter((k) => u.perms && u.perms[k])
+            .map((k) => `<span class="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300">${PERM_LABELS[k]}</span>`)
+            .join('');
+          return `
+            <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="space-y-1.5 min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-sm font-extrabold text-white">${u.name}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-200 text-[10px] font-bold num">PIN: ${u.pin}</span>
+                </div>
+                <div class="flex items-center gap-1 flex-wrap">${tags || '<span class="text-[10px] text-slate-500">بدون صلاحيات</span>'}</div>
+              </div>
+              <button type="button" data-del-user="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 text-xs font-bold shrink-0 transition">حذف</button>
+            </div>
+          `;
+        }).join('');
       }
 
       function renderCustomerView() {
@@ -1543,6 +1694,7 @@
                 </div>
               </div>
               <p class="text-xs text-slate-500">اطلب من الأدمن يفتحلك الوقت أول ما تقعد.</p>
+              <p dir="ltr" class="text-[10px] font-bold text-slate-400/90 tracking-widest uppercase pt-2 border-t border-slate-800/70 text-left font-sans">BY AHMED ELHABAL</p>
             </div>
           `;
           return;
@@ -1585,6 +1737,7 @@
               </div>
             </div>
             <p class="text-[11px] text-slate-500">شاشة عرض فقط — تتحدث تلقائياً كل ثانية</p>
+            <p dir="ltr" class="text-[10px] font-bold text-slate-400/90 tracking-widest uppercase pt-2 border-t border-slate-800/70 text-left font-sans">BY AHMED ELHABAL</p>
           </div>
         `;
       }
@@ -1704,16 +1857,39 @@
 
       document.getElementById('btn-pin-confirm').addEventListener('click', () => {
         const val = document.getElementById('pin-verify-input').value.trim();
-        const expected = pendingRole === 'admin' ? String(state.settings.pin) : String(state.settings.staffPin);
-        if (val === expected) {
-          ui.role = pendingRole;
-          ui.activeTab = 'devices';
-          closeRoleModal();
-          renderAll();
-          showToast(pendingRole === 'admin' ? 'تم الدخول بحساب المالك' : 'تم الدخول بحساب الموظف');
+        if (pendingRole === 'admin') {
+          if (val === String(state.settings.pin)) {
+            ui.role = 'admin';
+            ui.currentUser = null;
+            ui.activeTab = 'devices';
+            closeRoleModal();
+            renderAll();
+            showToast('تم الدخول بحساب المالك');
+            return;
+          }
         } else {
-          document.getElementById('pin-error').classList.remove('hidden');
+          const users = Array.isArray(state.users) ? state.users : [];
+          const matchedUser = users.find((u) => String(u.pin) === val);
+          if (matchedUser) {
+            ui.role = 'user';
+            ui.currentUser = matchedUser;
+            ui.activeTab = 'devices';
+            closeRoleModal();
+            renderAll();
+            showToast(`أهلاً ${matchedUser.name}`);
+            return;
+          }
+          if (state.settings.staffPin && val === String(state.settings.staffPin)) {
+            ui.role = 'user';
+            ui.currentUser = { id: 'legacy-staff', name: 'موظف', perms: { manageDevices: true, addExpense: true } };
+            ui.activeTab = 'devices';
+            closeRoleModal();
+            renderAll();
+            showToast('تم الدخول بحساب الموظف');
+            return;
+          }
         }
+        document.getElementById('pin-error').classList.remove('hidden');
       });
 
       document.getElementById('pin-verify-input').addEventListener('keydown', (e) => {
@@ -1765,7 +1941,7 @@
           showToast('اكتب وصف المصروف ومبلغ أكبر من صفر');
           return;
         }
-        addExpense(title, amount, 'المالك');
+        addExpense(title, amount, getCurrentActorName());
         titleEl.value = '';
         amtEl.value = '';
         renderHistory();
@@ -1782,7 +1958,7 @@
           showToast('اكتب وصف المصروف ومبلغ أكبر من صفر');
           return;
         }
-        addExpense(title, amount, 'موظف');
+        addExpense(title, amount, getCurrentActorName());
         titleEl.value = '';
         amtEl.value = '';
         confirmEl.textContent = `تم تسجيل "${title}" بقيمة ${amount.toFixed(2)} ج.م وإرساله لحساب المالك.`;
@@ -1962,46 +2138,45 @@
         confirmCallback = null;
       });
 
-      // Login screen handlers (auto-detects Admin PIN vs Staff PIN!)
+      // Login screen handlers (auto-detects Master PIN or ANY custom user PIN!)
       function handleLoginSubmit() {
         const input = document.getElementById('login-pin-input');
         const err = document.getElementById('login-pin-error');
         const val = input.value.trim();
         const adminPin = String(state.settings.pin);
-        const staffPin = String(state.settings.staffPin);
 
-        if (ui.loginTarget === 'staff') {
-          if (val === staffPin) {
-            ui.role = 'staff';
+        if (val === adminPin) {
+          ui.role = 'admin';
+          ui.currentUser = null;
+          ui.activeTab = 'devices';
+          input.value = '';
+          err.classList.add('hidden');
+          renderAll();
+          showToast('تم الدخول بحساب المالك');
+          return;
+        }
+
+        if (ui.loginTarget !== 'admin') {
+          const users = Array.isArray(state.users) ? state.users : [];
+          const matchedUser = users.find((u) => String(u.pin) === val);
+          if (matchedUser) {
+            ui.role = 'user';
+            ui.currentUser = matchedUser;
             ui.activeTab = 'devices';
             input.value = '';
             err.classList.add('hidden');
             renderAll();
-            showToast('تم الدخول بحساب الموظف');
+            showToast(`أهلاً ${matchedUser.name}`);
             return;
           }
-        } else if (ui.loginTarget === 'admin') {
-          if (val === adminPin) {
-            ui.role = 'admin';
-            ui.activeTab = 'devices';
-            input.value = '';
-            err.classList.add('hidden');
-            renderAll();
-            showToast('تم الدخول بحساب المالك');
-            return;
-          }
-        } else {
-          if (val === adminPin) {
-            ui.role = 'admin';
-            ui.activeTab = 'devices';
-            input.value = '';
-            err.classList.add('hidden');
-            renderAll();
-            showToast('تم الدخول بحساب المالك');
-            return;
-          }
-          if (val === staffPin) {
-            ui.role = 'staff';
+          // Legacy fallback for staffPin if no custom user matched
+          if (state.settings.staffPin && val === String(state.settings.staffPin)) {
+            ui.role = 'user';
+            ui.currentUser = {
+              id: 'legacy-staff',
+              name: 'موظف',
+              perms: { manageDevices: true, addExpense: true }
+            };
             ui.activeTab = 'devices';
             input.value = '';
             err.classList.add('hidden');
@@ -2016,6 +2191,61 @@
       document.getElementById('btn-login-submit').addEventListener('click', handleLoginSubmit);
       document.getElementById('login-pin-input').addEventListener('keydown', (e) => {
         if (e.key === 'Enter') handleLoginSubmit();
+      });
+
+      function applyUserPreset(preset) {
+        const map = preset === 'manager'
+          ? { manageDevices: true, addExpense: true, viewFullHistory: true, archiveDay: true, viewArchives: true, viewQr: true, deleteExpense: false, deleteArchive: false }
+          : { manageDevices: true, addExpense: true, viewFullHistory: false, archiveDay: false, viewArchives: false, viewQr: false, deleteExpense: false, deleteArchive: false };
+        document.querySelectorAll('#users-mgmt-card input[data-perm]').forEach((cb) => {
+          cb.checked = Boolean(map[cb.dataset.perm]);
+        });
+      }
+
+      document.getElementById('btn-preset-cashier').addEventListener('click', () => applyUserPreset('cashier'));
+      document.getElementById('btn-preset-manager').addEventListener('click', () => applyUserPreset('manager'));
+
+      document.getElementById('btn-add-user').addEventListener('click', () => {
+        const nameEl = document.getElementById('new-user-name');
+        const pinEl = document.getElementById('new-user-pin');
+        const name = nameEl.value.trim();
+        const pin = pinEl.value.trim();
+        if (!name || !pin || pin.length < 2) {
+          showToast('اكتب اسم المستخدم وباسوورد لا يقل عن رقمين');
+          return;
+        }
+        if (pin === String(state.settings.pin)) {
+          showToast('مينفعش باسوورد المستخدم يساوي باسوورد المالك');
+          return;
+        }
+        if (!Array.isArray(state.users)) state.users = [];
+        if (state.users.some((u) => String(u.pin) === pin)) {
+          showToast('الباسوورد ده مستخدم لحساب تاني بالفعل');
+          return;
+        }
+        const perms = { manageSettings: false };
+        document.querySelectorAll('#users-mgmt-card input[data-perm]').forEach((cb) => {
+          perms[cb.dataset.perm] = cb.checked;
+        });
+        state.users.push({ id: `user-${Date.now()}`, name, pin, perms });
+        nameEl.value = '';
+        pinEl.value = '';
+        persistState();
+        renderUsersList();
+        showToast(`تمت إضافة المستخدم: ${name}`);
+      });
+
+      document.getElementById('users-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-del-user]');
+        if (!btn) return;
+        const uid = btn.dataset.delUser;
+        const u = (state.users || []).find((x) => x.id === uid);
+        openConfirm('حذف مستخدم', `متأكد إنك عايز تحذف حساب "${u ? u.name : ''}"؟`, () => {
+          state.users = (state.users || []).filter((x) => x.id !== uid);
+          persistState();
+          renderUsersList();
+          showToast('تم حذف المستخدم');
+        });
       });
 
       document.getElementById('btn-logout-lock').addEventListener('click', () => {
