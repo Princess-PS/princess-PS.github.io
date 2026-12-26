@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Princess PS — نظام إدارة أجهزة البلايستيشن</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --font-ar: 'Cairo', 'Inter', system-ui, sans-serif;
+      --font-num: 'Inter', 'Cairo', system-ui, sans-serif;
+    }
+    body {
+      font-family: var(--font-ar);
+      background-color: #090e1a;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .num {
+      font-family: var(--font-num);
+      font-variant-numeric: tabular-nums;
+      direction: ltr;
+      display: inline-block;
+    }
+    .ps-card {
+      background: linear-gradient(160deg, #131c31 0%, #0f172a 100%);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .ps-card.ps5-card {
+      background: linear-gradient(160deg, #191934 0%, #101528 100%);
+      border-color: rgba(139, 92, 246, 0.26);
+    }
+    .ps-card.running {
+      border-color: rgba(16, 185, 129, 0.5);
+      box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.15), 0 10px 30px -12px rgba(16, 185, 129, 0.25);
+    }
+    .ps-card.paused {
+      border-color: rgba(245, 158, 11, 0.45);
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.15);
+    }
+    .pulse-dot {
+      animation: pulseDot 1.6s infinite;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+    .qr-box svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .toast-enter {
+      animation: toastIn 0.22s ease-out;
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      .no-print { display: none !important; }
+      #qr-print-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 18px !important;
+      }
+      .qr-card-item {
+        background: #ffffff !important;
+        color: #000000 !important;
+        border: 2px solid #0f172a !important;
+        break-inside: avoid;
+        box-shadow: none !important;
+        padding: 18px !important;
+      }
+      .qr-card-item p, .qr-card-item h3, .qr-card-item span {
+        color: #0f172a !important;
+      }
+      .qr-badge-print {
+        background: #0f172a !important;
+        color: #ffffff !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="no-print sticky top-0 z-30 bg-[#090e1a]/90 backdrop-blur border-b border-slate-800/80">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center shadow-lg shadow-blue-900/40 shrink-0">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="6" width="20" height="12" rx="4"></rect>
+            <path d="M6 12h4M8 10v4"></path>
+            <circle cx="15.5" cy="11" r="0.8" fill="currentColor"></circle>
+            <circle cx="17.5" cy="13" r="0.8" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold text-white leading-tight truncate">Princess PS</h1>
+            <span id="cloud-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700 shrink-0">جاري الاتصال...</span>
+          </div>
+          <p id="header-summary" class="text-xs text-slate-400 truncate">نظام إدارة الأجهزة والـ QR Code</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-open-role-modal" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border transition flex items-center gap-2 bg-slate-800/80 border-slate-700 text-slate-100 hover:bg-slate-700">
+          <span id="role-indicator-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="role-current-label">دخول</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav id="app-nav" class="hidden max-w-5xl mx-auto px-4 pb-2.5 flex items-center gap-1.5 overflow-x-auto">
+      <button type="button" data-tab="devices" id="nav-tab-devices" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition bg-blue-600 text-white">الأجهزة</button>
+      <button type="button" data-tab="staff_log" id="nav-tab-staff-log" class="hidden nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">المصاريف وآخر 5 جلسات</button>
+      <button type="button" data-tab="qr" id="nav-tab-qr" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">أكواد QR للطباعة</button>
+      <button type="button" data-tab="history" id="nav-tab-history" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">الحساب والمصاريف</button>
+      <button type="button" data-tab="settings" id="nav-tab-settings" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">الإعدادات والأجهزة</button>
+    </nav>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 space-y-5">
+
+    <!-- Role Info Banner -->
+    <div id="sync-note" class="no-print hidden rounded-xl border border-blue-500/25 bg-blue-950/30 px-4 py-2.5 text-xs sm:text-sm text-blue-200 flex items-start gap-2.5">
+      <svg class="w-4 h-4 text-blue-400 mt-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="M12 16v-4M12 8h.01"></path>
+      </svg>
+      <span id="role-banner-text"></span>
+    </div>
+
+    <!-- Login Lock Screen (Default for Main URL, #admin, #staff) -->
+    <section id="login-screen" class="hidden py-8 sm:py-14">
+      <div class="max-w-sm mx-auto rounded-3xl bg-slate-900/95 border border-slate-700/80 p-6 sm:p-7 space-y-5 shadow-2xl">
+        <div class="text-center space-y-2">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center shadow-lg shadow-blue-900/40">
+            <svg class="w-7 h-7 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+              <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+            </svg>
+          </div>
+          <h2 id="login-title" class="text-2xl font-extrabold text-white">Princess PS</h2>
+          <p id="login-subtitle" class="text-xs text-slate-400">اكتب الباسوورد للدخول إلى حسابك (مالك أو موظف)</p>
+        </div>
+
+        <div class="space-y-3">
+          <input id="login-pin-input" type="password" inputmode="numeric" maxlength="8" dir="ltr" placeholder="••••" class="w-full text-center tracking-widest text-2xl font-extrabold num rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 text-white focus:outline-none focus:border-blue-500" />
+          <p id="login-pin-error" class="hidden text-center text-xs font-bold text-rose-400">الباسوورد غير صحيح، حاول تاني.</p>
+          <button id="btn-login-submit" type="button" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-extrabold transition">دخول</button>
+        </div>
+
+        <p class="text-center text-[11px] text-slate-500">لو أنت زبون، امسح الـ QR Code الموجود على جهازك.</p>
+      </div>
+    </section>
+
+    <!-- Devices Tab (Admin & Staff) -->
+    <section id="tab-devices" class="hidden space-y-4">
+      <div id="kpi-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5">
+          <p class="text-xs text-slate-400 mb-1">أجهزة شغالة</p>
+          <p class="text-xl sm:text-2xl font-extrabold text-emerald-400"><span id="kpi-active" class="num">0</span> <span class="text-xs font-semibold text-slate-500">/ <span id="kpi-total-devices" class="num">6</span></span></p>
+        </div>
+        <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5">
+          <p class="text-xs text-slate-400 mb-1">جاري الآن (غير محصل)</p>
+          <p class="text-xl sm:text-2xl font-extrabold text-amber-300"><span id="kpi-running-total" class="num">0.00</span> <span class="text-xs font-semibold text-slate-400">ج.م</span></p>
+        </div>
+        <div id="kpi-revenue-card" class="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5">
+          <p class="text-xs text-slate-400 mb-1">إيراد اليوم المحصل</p>
+          <p class="text-xl sm:text-2xl font-extrabold text-blue-400"><span id="kpi-revenue" class="num">0.00</span> <span class="text-xs font-semibold text-slate-400">ج.م</span></p>
+        </div>
+        <div id="kpi-net-card" class="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5">
+          <p class="text-xs text-slate-400 mb-1">صافي اليوم (بعد المصاريف)</p>
+          <p class="text-xl sm:text-2xl font-extrabold"><span id="kpi-net" class="num text-white">0.00</span> <span class="text-xs font-semibold text-slate-400">ج.م</span></p>
+        </div>
+      </div>
+
+      <!-- Filter Pills -->
+      <div class="flex items-center gap-2 flex-wrap" id="device-filter-bar"></div>
+
+      <!-- Devices Grid -->
+      <div id="devices-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- Staff Limited Tab: Add Expense + Last 5 Sessions Only -->
+    <section id="tab-staff_log" class="hidden space-y-5">
+      <div class="rounded-2xl bg-amber-950/20 border border-amber-500/30 px-4 py-3 text-xs sm:text-sm text-amber-200">
+        صلاحية الموظف: يمكنك <strong>تسجيل مصروف جديد</strong> ومراجعة <strong>آخر 5 جلسات منتهية فقط</strong> لحل أي خلاف على الوقت أو الحساب.
+      </div>
+
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
+        <div class="flex items-center justify-between flex-wrap gap-1">
+          <h2 class="text-sm sm:text-base font-extrabold text-white">تسجيل مصروف جديد</h2>
+          <span class="text-[11px] text-slate-400">مثال: مياه، صيانة ذراع، شاحن، خصم</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <input id="staff-expense-title" type="text" class="sm:col-span-6 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500" placeholder="وصف المصروف" />
+          <input id="staff-expense-amount" type="number" min="0.5" step="0.5" class="sm:col-span-3 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white num focus:outline-none focus:border-amber-500" placeholder="المبلغ ج.م" />
+          <button id="btn-staff-add-expense" type="button" class="sm:col-span-3 py-2 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold transition">إضافة مصروف</button>
+        </div>
+        <p id="staff-expense-confirm" class="hidden text-xs font-bold text-emerald-400"></p>
+      </div>
+
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-extrabold text-white">آخر 5 جلسات منتهية (عرض فقط)</h2>
+          <span class="text-xs text-slate-400">أحدث <span id="staff-last5-count" class="num font-bold text-slate-200">0</span> من 5</span>
+        </div>
+        <div class="rounded-2xl bg-slate-900/90 border border-slate-800 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-right">
+              <thead class="bg-slate-950/70 text-slate-400 text-xs">
+                <tr>
+                  <th class="px-4 py-3 font-bold">الجهاز</th>
+                  <th class="px-4 py-3 font-bold">البداية</th>
+                  <th class="px-4 py-3 font-bold">الإغلاق</th>
+                  <th class="px-4 py-3 font-bold">المدة الكلية</th>
+                  <th class="px-4 py-3 font-bold">تفاصيل اللعب</th>
+                  <th class="px-4 py-3 font-bold">الحساب</th>
+                </tr>
+              </thead>
+              <tbody id="staff-history-tbody" class="divide-y divide-slate-800/80"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Admin Only: QR Codes Tab -->
+    <section id="tab-qr" class="hidden space-y-4">
+      <div class="no-print rounded-2xl bg-slate-900/90 border border-slate-800 p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div class="flex-1 space-y-1.5">
+          <label for="base-url-input" class="block text-xs font-bold text-slate-300">رابط الموقع (يتحط جوه كل QR Code تلقائياً)</label>
+          <input id="base-url-input" type="url" dir="ltr" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500" placeholder="https://your-site.netlify.app/" />
+          <p class="text-xs text-slate-400">كل كود بيفتح للزبون مباشرةً على <strong>جهازه فقط</strong> (<span class="num">#device=1</span>...).</p>
+        </div>
+        <button id="btn-print-qr" type="button" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold flex items-center justify-center gap-2 shrink-0 transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 9V2h12v7"></path>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+            <rect x="6" y="14" width="12" height="8"></rect>
+          </svg>
+          <span id="btn-print-qr-label">طباعة الأكواد</span>
+        </button>
+      </div>
+
+      <div id="qr-print-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- Admin Only: Full History & Expenses Tab -->
+    <section id="tab-history" class="hidden space-y-5">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4">
+          <p class="text-xs text-slate-400 mb-1">إجمالي الإيراد المحصل</p>
+          <p class="text-2xl font-extrabold text-emerald-400"><span id="sum-revenue" class="num">0.00</span> <span class="text-xs text-slate-400 font-bold">ج.م</span></p>
+          <p class="text-[11px] text-slate-500 mt-1">عدد الجلسات: <span id="sum-sessions" class="num font-bold text-slate-300">0</span></p>
+        </div>
+        <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4">
+          <p class="text-xs text-slate-400 mb-1">إجمالي المصاريف / الخسائر</p>
+          <p class="text-2xl font-extrabold text-rose-400"><span id="sum-expenses" class="num">0.00</span> <span class="text-xs text-slate-400 font-bold">ج.م</span></p>
+          <p class="text-[11px] text-slate-500 mt-1">عدد البنود: <span id="sum-expense-count" class="num font-bold text-slate-300">0</span></p>
+        </div>
+        <div class="rounded-2xl bg-slate-900/90 border border-blue-500/30 p-4">
+          <p class="text-xs text-blue-200 mb-1">صافي اليوم</p>
+          <p class="text-2xl font-extrabold"><span id="sum-net" class="num text-white">0.00</span> <span class="text-xs text-slate-400 font-bold">ج.م</span></p>
+          <p class="text-[11px] text-slate-500 mt-1">الإيراد ناقص المصاريف</p>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
+        <div class="flex items-center justify-between flex-wrap gap-1">
+          <h2 class="text-sm sm:text-base font-extrabold text-white">المصاريف / الخسائر اليوم</h2>
+          <span class="text-[11px] text-slate-400">كل ما يضيفه المالك أو الموظف يظهر هنا</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <input id="expense-title" type="text" class="sm:col-span-6 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" placeholder="وصف المصروف أو الخسارة" />
+          <input id="expense-amount" type="number" min="0.5" step="0.5" class="sm:col-span-3 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white num focus:outline-none focus:border-blue-500" placeholder="المبلغ ج.م" />
+          <button id="btn-add-expense" type="button" class="sm:col-span-3 py-2 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold transition">إضافة</button>
+        </div>
+        <div id="expenses-list" class="space-y-1.5 pt-1"></div>
+      </div>
+
+      <div class="space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-base sm:text-lg font-extrabold text-white">كل جلسات اليوم</h2>
+          <button id="btn-clear-history" type="button" class="px-3 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/30 text-rose-200 text-xs font-bold transition">
+            تصفير حساب اليوم
+          </button>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900/90 border border-slate-800 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-right">
+              <thead class="bg-slate-950/70 text-slate-400 text-xs">
+                <tr>
+                  <th class="px-4 py-3 font-bold">الجهاز</th>
+                  <th class="px-4 py-3 font-bold">البداية</th>
+                  <th class="px-4 py-3 font-bold">الإغلاق</th>
+                  <th class="px-4 py-3 font-bold">المدة الكلية</th>
+                  <th class="px-4 py-3 font-bold">تفاصيل اللعب</th>
+                  <th class="px-4 py-3 font-bold">الحساب</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody" class="divide-y divide-slate-800/80"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Admin Only: Settings & Devices Management Tab -->
+    <section id="tab-settings" class="hidden space-y-5 max-w-2xl">
+      <!-- Dynamic Device Management -->
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-white mb-1">إدارة الأجهزة (إضافة / حذف)</h2>
+          <p class="text-xs text-slate-400">تقدر تزود أو تشيل أي جهاز في أي وقت وأكواد الـ QR هتتحدث فوراً على كل الموبايلات.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <input id="new-device-name" type="text" class="sm:col-span-6 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" placeholder="اسم الجهاز (مثلاً: جهاز 7 أو VIP)" />
+          <select id="new-device-type" class="sm:col-span-3 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500">
+            <option value="ps4">PS4</option>
+            <option value="ps5">PS5</option>
+          </select>
+          <button id="btn-add-device" type="button" class="sm:col-span-3 py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition">+ إضافة جهاز</button>
+        </div>
+        <div id="manage-devices-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1"></div>
+      </div>
+
+      <!-- Rates, PINs & Webhook -->
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-5">
+        <div>
+          <h2 class="text-lg font-extrabold text-white mb-1">إعدادات الأسعار والصلاحيات</h2>
+          <p class="text-xs text-slate-400">تقدر تعدل أسعار PS4 وPS5 وباسوورد المالك وباسوورد الموظف بشكل منفصل.</p>
+        </div>
+
+        <div class="rounded-xl bg-blue-950/20 border border-blue-500/25 p-4 space-y-3">
+          <h3 class="text-sm font-extrabold text-blue-300">أسعار أجهزة PS4</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <label for="rate-ps4-single" class="block text-xs font-bold text-slate-300">الساعة الفردي (ج.م)</label>
+              <input id="rate-ps4-single" type="number" min="1" step="1" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white num focus:outline-none focus:border-blue-500" />
+            </div>
+            <div class="space-y-1">
+              <label for="rate-ps4-multi" class="block text-xs font-bold text-slate-300">الساعة المالتي (ج.م)</label>
+              <input id="rate-ps4-multi" type="number" min="1" step="1" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white num focus:outline-none focus:border-blue-500" />
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-violet-950/20 border border-violet-500/25 p-4 space-y-3">
+          <h3 class="text-sm font-extrabold text-violet-300">أسعار أجهزة PS5</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <label for="rate-ps5-single" class="block text-xs font-bold text-slate-300">الساعة الفردي (ج.م)</label>
+              <input id="rate-ps5-single" type="number" min="1" step="1" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white num focus:outline-none focus:border-violet-500" />
+            </div>
+            <div class="space-y-1">
+              <label for="rate-ps5-multi" class="block text-xs font-bold text-slate-300">الساعة المالتي (ج.م)</label>
+              <input id="rate-ps5-multi" type="number" min="1" step="1" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white num focus:outline-none focus:border-violet-500" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="space-y-1.5">
+            <label for="pin-input" class="block text-xs font-bold text-blue-300">باسوورد المالك (PIN)</label>
+            <input id="pin-input" type="text" maxlength="8" dir="ltr" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white num focus:outline-none focus:border-blue-500" placeholder="1234" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="staff-pin-input" class="block text-xs font-bold text-amber-300">باسوورد الموظف (PIN)</label>
+            <input id="staff-pin-input" type="text" maxlength="8" dir="ltr" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white num focus:outline-none focus:border-amber-500" placeholder="0000" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="rounding-select" class="block text-xs font-bold text-slate-300">تقريب الحساب</label>
+            <select id="rounding-select" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500">
+              <option value="exact">بالضبط (قرش/دقيقة)</option>
+              <option value="0.5">لأقرب نص جنيه</option>
+              <option value="1">لأقرب جنيه</option>
+              <option value="5">لأقرب 5 جنيه</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-slate-950/60 border border-emerald-500/30 p-4 space-y-2">
+          <label for="webhook-url-input" class="block text-xs font-bold text-emerald-300">رابط Google Apps Script (مُفعل تلقائياً)</label>
+          <input id="webhook-url-input" type="url" dir="ltr" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-emerald-500" />
+          <p class="text-[11px] text-slate-400">كل جلسة تتقفل أو مصروف يتسجل بيتبعت فوراً إلى Google Sheet وإلى بوت تليجرام الخاص بك.</p>
+        </div>
+
+        <div class="flex items-center gap-3 pt-1 flex-wrap">
+          <button id="btn-save-settings" type="button" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition">
+            حفظ الإعدادات
+          </button>
+          <span class="text-xs text-slate-400">الافتراضي: المالك <span class="num text-white font-bold">1234</span> • الموظف <span class="num text-amber-300 font-bold">0000</span></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Customer Read-Only View -->
+    <section id="customer-view" class="hidden space-y-5">
+      <!-- Shown ONLY when previewing from Admin/Staff (hidden when opened from QR #device=X!) -->
+      <div id="customer-preview-bar" class="no-print hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5">
+        <div class="text-xs sm:text-sm text-slate-300">
+          معاينة داخلية لشاشة الزبون (عند فتح رابط الـ QR مباشرة يظهر الجهاز الخاص بالزبون <strong>فقط</strong>).
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap" id="customer-device-picker"></div>
+      </div>
+
+      <div id="customer-card-host" class="max-w-md mx-auto"></div>
+    </section>
+
+  </main>
+
+  <!-- Role Switcher & PIN Modal -->
+  <div id="role-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">اختيار الصلاحية والدخول</h3>
+        <button id="btn-role-modal-close" type="button" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1 rounded-lg hover:bg-slate-800">إغلاق</button>
+      </div>
+
+      <div id="role-choice-step" class="space-y-2.5">
+        <button type="button" data-choose-role="admin" class="w-full p-3.5 rounded-xl bg-blue-600/15 hover:bg-blue-600/25 border border-blue-500/40 text-right flex items-center justify-between transition">
+          <div>
+            <p class="text-sm font-extrabold text-blue-200">المالك / الأدمن</p>
+            <p class="text-[11px] text-slate-400">كل الصلاحيات والإحصائيات والأجهزة والإعدادات</p>
+          </div>
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-400 shrink-0"></span>
+        </button>
+
+        <button type="button" data-choose-role="staff" class="w-full p-3.5 rounded-xl bg-amber-600/15 hover:bg-amber-600/25 border border-amber-500/40 text-right flex items-center justify-between transition">
+          <div>
+            <p class="text-sm font-extrabold text-amber-200">الموظف / الكاشير</p>
+            <p class="text-[11px] text-slate-400">الأجهزة + تسجيل مصروف + آخر 5 جلسات فقط</p>
+          </div>
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+        </button>
+
+        <button type="button" data-choose-role="customer" id="btn-choose-customer" class="w-full p-3.5 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/40 text-right flex items-center justify-between transition">
+          <div>
+            <p class="text-sm font-extrabold text-emerald-200">شاشة الزبون (QR)</p>
+            <p class="text-[11px] text-slate-400">عرض الوقت والحساب فقط من غير باسوورد</p>
+          </div>
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+        </button>
+
+        <button type="button" id="btn-logout-lock" class="w-full py-2.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/30 text-rose-200 text-xs font-bold transition">
+          تسجيل خروج وقفل الشاشة
+        </button>
+      </div>
+
+      <div id="role-pin-step" class="hidden space-y-3">
+        <div class="text-center space-y-1">
+          <p id="pin-target-title" class="text-sm font-extrabold text-white">دخول المالك</p>
+          <p id="pin-target-hint" class="text-xs text-slate-400">اكتب الرقم السري</p>
+        </div>
+        <input id="pin-verify-input" type="password" inputmode="numeric" maxlength="8" dir="ltr" placeholder="••••" class="w-full text-center tracking-widest text-xl font-bold num rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-white focus:outline-none focus:border-blue-500" />
+        <p id="pin-error" class="hidden text-center text-xs font-bold text-rose-400">الرمز السري غلط، حاول تاني.</p>
+        <div class="flex items-center gap-2">
+          <button id="btn-pin-confirm" type="button" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition">دخول</button>
+          <button id="btn-pin-back" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold transition">رجوع</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Receipt Modal -->
+  <div id="receipt-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-slate-900 border border-emerald-500/40 p-5 space-y-4 shadow-2xl">
+      <div class="text-center space-y-1">
+        <div class="w-12 h-12 mx-auto rounded-full bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M20 6L9 17l-5-5"></path>
+          </svg>
+        </div>
+        <h3 class="text-lg font-extrabold text-white" id="receipt-title">فاتورة جهاز 1</h3>
+        <p class="text-xs text-slate-400" id="receipt-times"></p>
+      </div>
+
+      <div id="receipt-body" class="rounded-xl bg-slate-950/90 border border-slate-800 p-3.5 space-y-2 text-sm"></div>
+
+      <div class="flex items-center justify-between rounded-xl bg-emerald-950/50 border border-emerald-500/30 px-4 py-3">
+        <span class="text-sm font-bold text-emerald-200">المطلوب سداده</span>
+        <span class="text-2xl font-extrabold text-emerald-400"><span id="receipt-total" class="num">0.00</span> <span class="text-xs font-bold">ج.م</span></span>
+      </div>
+
+      <p id="receipt-webhook-status" class="hidden text-center text-[11px] font-bold"></p>
+
+      <button id="btn-close-receipt" type="button" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition">تم — إغلاق الفاتورة</button>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xs rounded-2xl bg-slate-900 border border-rose-500/40 p-5 space-y-4 shadow-2xl">
+      <div class="space-y-1 text-center">
+        <h3 class="text-base font-extrabold text-white" id="confirm-title">تأكيد</h3>
+        <p class="text-xs text-slate-400" id="confirm-message"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-confirm-yes" type="button" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold transition">أيوه، نفّذ</button>
+        <button id="btn-confirm-no" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold transition">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-xs sm:text-sm font-bold shadow-xl"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'princess_ps_live_v1';
+      const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbyrLZBfg5uLWThxkUC3zA4kYnmpsWk506IcHNk1ob9fgNvQxDmMi6STIw0HG89z0IDG/exec';
+
+      const firebaseConfig = {
+        apiKey: "AIzaSyA829KSPG6I26BGSSuO-WlWu1kJI914a-Q",
+        authDomain: "princess-ps.firebaseapp.com",
+        projectId: "princess-ps",
+        storageBucket: "princess-ps.firebasestorage.app",
+        messagingSenderId: "969825331253",
+        appId: "1:969825331253:web:d19d1d776e9a07a076297c",
+        measurementId: "G-3MW9T4H4JC"
+      };
+
+      function createDefaultDevices() {
+        const list = [];
+        for (let i = 1; i <= 4; i++) {
+          list.push({
+            id: i,
+            type: 'ps4',
+            label: 'PS4',
+            name: `جهاز ${i}`,
+            status: 'free',
+            mode: 'single',
+            startedAt: null,
+            segmentStartedAt: null,
+            accruedSingleMs: 0,
+            accruedMultiMs: 0
+          });
+        }
+        for (let i = 5; i <= 6; i++) {
+          list.push({
+            id: i,
+            type: 'ps5',
+            label: 'PS5',
+            name: `جهاز ${i}`,
+            status: 'free',
+            mode: 'single',
+            startedAt: null,
+            segmentStartedAt: null,
+            accruedSingleMs: 0,
+            accruedMultiMs: 0
+          });
+        }
+        return list;
+      }
+
+      const defaultSharedData = {
+        settings: {
+          ps4Single: 30,
+          ps4Multi: 50,
+          ps5Single: 50,
+          ps5Multi: 80,
+          rounding: 'exact',
+          pin: '1234',
+          staffPin: '0000',
+          baseUrl: '',
+          webhookUrl: DEFAULT_WEBHOOK_URL
+        },
+        devices: createDefaultDevices(),
+        history: [],
+        expenses: []
+      };
+
+      function clone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function detectCurrentBaseUrl() {
+        try {
+          if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+            return window.location.origin + window.location.pathname;
+          }
+        } catch (e) {}
+        return 'https://princess-ps.netlify.app/';
+      }
+
+      // Check URL hash: #device=X (strict QR customer), #admin (owner login), #staff (cashier login)
+      const rawHash = (window.location.hash || '').toLowerCase();
+      const qrHashMatch = rawHash.match(/device=(\d+)/);
+      const isQrLocked = Boolean(qrHashMatch);
+      const forcedLoginTarget = rawHash.includes('staff') ? 'staff' : rawHash.includes('admin') ? 'admin' : 'any';
+
+      // Local UI session state (never synced across devices!)
+      // Always start LOCKED on login screen unless opened from a customer QR link (#device=X)
+      let ui = {
+        role: isQrLocked ? 'customer' : 'locked',
+        loginTarget: forcedLoginTarget,
+        activeTab: 'devices',
+        deviceFilter: 'all',
+        customerDeviceId: qrHashMatch ? Number(qrHashMatch[1]) : 1,
+        qrStrictMode: isQrLocked
+      };
+
+      // Shared lounge state (synced in real time via Firestore)
+      let state = loadLocalBackup();
+      if (!state.settings.baseUrl) {
+        state.settings.baseUrl = detectCurrentBaseUrl();
+      }
+      if (!state.settings.webhookUrl) {
+        state.settings.webhookUrl = DEFAULT_WEBHOOK_URL;
+      }
+
+      let db = null;
+      let loungeDocRef = null;
+      let cloudConnected = false;
+      let confirmCallback = null;
+      let pendingRole = null;
+      let toastTimer = null;
+
+      function loadLocalBackup() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return clone(defaultSharedData);
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.devices) || parsed.devices.length === 0) {
+            return clone(defaultSharedData);
+          }
+          return {
+            settings: { ...defaultSharedData.settings, ...(parsed.settings || {}) },
+            devices: parsed.devices,
+            history: Array.isArray(parsed.history) ? parsed.history : [],
+            expenses: Array.isArray(parsed.expenses) ? parsed.expenses : []
+          };
+        } catch (e) {
+          return clone(defaultSharedData);
+        }
+      }
+
+      function saveLocalBackup() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      function setCloudBadge(mode) {
+        const badge = document.getElementById('cloud-status-badge');
+        if (!badge) return;
+        if (mode === 'live') {
+          cloudConnected = true;
+          badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shrink-0';
+          badge.textContent = 'متصل مباشر ●';
+        } else if (mode === 'local') {
+          cloudConnected = false;
+          badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/40 shrink-0';
+          badge.textContent = 'وضع محلي';
+        }
+      }
+
+      function initFirebase() {
+        try {
+          if (typeof window.firebase === 'undefined' || !window.firebase.firestore) {
+            setCloudBadge('local');
+            return;
+          }
+          if (!window.firebase.apps.length) {
+            window.firebase.initializeApp(firebaseConfig);
+          }
+          db = window.firebase.firestore();
+          loungeDocRef = db.collection('lounge').doc('main');
+
+          loungeDocRef.onSnapshot(
+            (doc) => {
+              setCloudBadge('live');
+              if (doc.exists) {
+                const data = doc.data();
+                if (data && Array.isArray(data.devices) && data.devices.length > 0) {
+                  state = {
+                    settings: {
+                      ...defaultSharedData.settings,
+                      ...(data.settings || {}),
+                      baseUrl: (data.settings && data.settings.baseUrl) ? data.settings.baseUrl : detectCurrentBaseUrl(),
+                      webhookUrl: (data.settings && data.settings.webhookUrl) ? data.settings.webhookUrl : DEFAULT_WEBHOOK_URL
+                    },
+                    devices: data.devices,
+                    history: Array.isArray(data.history) ? data.history : [],
+                    expenses: Array.isArray(data.expenses) ? data.expenses : []
+                  };
+                  saveLocalBackup();
+                  renderAll();
+                }
+              } else {
+                // First time ever: seed Firestore with initial 6 devices & settings
+                if (!ui.qrStrictMode) {
+                  loungeDocRef.set({
+                    ...state,
+                    updatedAt: Date.now()
+                  }).catch(() => {});
+                }
+              }
+            },
+            () => {
+              setCloudBadge('local');
+            }
+          );
+        } catch (e) {
+          setCloudBadge('local');
+        }
+      }
+
+      function persistState() {
+        saveLocalBackup();
+        if (loungeDocRef) {
+          loungeDocRef.set({
+            ...state,
+            updatedAt: Date.now()
+          }).catch(() => {
+            setCloudBadge('local');
+          });
+        }
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden', 'toast-enter');
+        void el.offsetWidth;
+        el.classList.add('toast-enter');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.add('hidden');
+        }, 2600);
+      }
+
+      function getRatesForDevice(dev) {
+        if (dev.type === 'ps5') {
+          return {
+            single: Number(state.settings.ps5Single || 50),
+            multi: Number(state.settings.ps5Multi || 80)
+          };
+        }
+        return {
+          single: Number(state.settings.ps4Single || 30),
+          multi: Number(state.settings.ps4Multi || 50)
+        };
+      }
+
+      function formatDuration(ms) {
+        const totalSec = Math.max(0, Math.floor(ms / 1000));
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(h)}:${pad(m)}:${pad(s)}`;
+      }
+
+      function formatShortDuration(ms) {
+        const totalMin = Math.max(0, Math.round(ms / 60000));
+        const h = Math.floor(totalMin / 60);
+        const m = totalMin % 60;
+        if (h === 0) return `${m} د`;
+        if (m === 0) return `${h} س`;
+        return `${h} س ${m} د`;
+      }
+
+      function formatTime(ts) {
+        if (!ts) return '—';
+        try {
+          return new Date(ts).toLocaleTimeString('ar-EG', {
+            hour: '2-digit',
+            minute: '2-digit'
+          });
+        } catch (e) {
+          return new Date(ts).toTimeString().slice(0, 5);
+        }
+      }
+
+      function applyRounding(amount) {
+        const mode = state.settings.rounding;
+        if (mode === 'exact') return Math.round(amount * 100) / 100;
+        const step = Number(mode);
+        if (!step || step <= 0) return Math.round(amount * 100) / 100;
+        return Math.round(amount / step) * step;
+      }
+
+      function getDeviceTotals(dev, nowMs = Date.now()) {
+        const rates = getRatesForDevice(dev);
+        let singleMs = dev.accruedSingleMs || 0;
+        let multiMs = dev.accruedMultiMs || 0;
+        if (dev.status === 'running' && dev.segmentStartedAt) {
+          const delta = Math.max(0, nowMs - dev.segmentStartedAt);
+          if (dev.mode === 'single') singleMs += delta;
+          else multiMs += delta;
+        }
+        const totalMs = singleMs + multiMs;
+        const singleCost = (singleMs / 3600000) * rates.single;
+        const multiCost = (multiMs / 3600000) * rates.multi;
+        const rawTotal = singleCost + multiCost;
+        const totalCost = applyRounding(rawTotal);
+        return { rates, singleMs, multiMs, totalMs, singleCost, multiCost, rawTotal, totalCost };
+      }
+
+      function getDailySummary() {
+        const revenue = state.history.reduce((sum, r) => sum + Number(r.totalCost || 0), 0);
+        const expenses = state.expenses.reduce((sum, ex) => sum + Number(ex.amount || 0), 0);
+        return { revenue, expenses, net: revenue - expenses };
+      }
+
+      async function sendWebhook(payload) {
+        const url = (state.settings.webhookUrl || '').trim();
+        if (!url || !url.startsWith('https://')) return { sent: false };
+        try {
+          await fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          return { sent: true };
+        } catch (e) {
+          return { sent: false, error: true };
+        }
+      }
+
+      function startDevice(id, mode) {
+        const dev = state.devices.find((d) => d.id === id);
+        if (!dev) return;
+        const now = Date.now();
+        dev.status = 'running';
+        dev.mode = mode;
+        dev.startedAt = now;
+        dev.segmentStartedAt = now;
+        dev.accruedSingleMs = 0;
+        dev.accruedMultiMs = 0;
+        persistState();
+        renderAll();
+        showToast(`بدأ وقت ${dev.label} - ${dev.name} (${mode === 'single' ? 'فردي' : 'مالتي'})`);
+      }
+
+      function commitRunningSegment(dev, now) {
+        if (dev.status === 'running' && dev.segmentStartedAt) {
+          const delta = Math.max(0, now - dev.segmentStartedAt);
+          if (dev.mode === 'single') dev.accruedSingleMs += delta;
+          else dev.accruedMultiMs += delta;
+          dev.segmentStartedAt = null;
+        }
+      }
+
+      function togglePauseDevice(id) {
+        const dev = state.devices.find((d) => d.id === id);
+        if (!dev || dev.status === 'free') return;
+        const now = Date.now();
+        if (dev.status === 'running') {
+          commitRunningSegment(dev, now);
+          dev.status = 'paused';
+          showToast(`تم إيقاف ${dev.name} مؤقتاً`);
+        } else {
+          dev.status = 'running';
+          dev.segmentStartedAt = now;
+          showToast(`تم استكمال وقت ${dev.name}`);
+        }
+        persistState();
+        renderAll();
+      }
+
+      function switchMode(id, targetMode) {
+        const dev = state.devices.find((d) => d.id === id);
+        if (!dev || dev.status === 'free' || dev.mode === targetMode) return;
+        const now = Date.now();
+        if (dev.status === 'running') {
+          commitRunningSegment(dev, now);
+          dev.segmentStartedAt = now;
+        }
+        dev.mode = targetMode;
+        persistState();
+        renderAll();
+        showToast(`${dev.name} اتغيّر إلى ${targetMode === 'single' ? 'فردي' : 'مالتي'}`);
+      }
+
+      async function closeSession(id) {
+        const dev = state.devices.find((d) => d.id === id);
+        if (!dev || dev.status === 'free') return;
+        const now = Date.now();
+        commitRunningSegment(dev, now);
+        const totals = getDeviceTotals(dev, now);
+
+        const record = {
+          id: `${Date.now()}-${dev.id}`,
+          deviceId: dev.id,
+          deviceType: dev.label,
+          deviceName: `${dev.label} • ${dev.name}`,
+          closedBy: ui.role === 'staff' ? 'موظف' : 'المالك',
+          startedAt: dev.startedAt,
+          endedAt: now,
+          singleMs: totals.singleMs,
+          multiMs: totals.multiMs,
+          totalMs: totals.totalMs,
+          singleCost: totals.singleCost,
+          multiCost: totals.multiCost,
+          totalCost: totals.totalCost
+        };
+
+        state.history.unshift(record);
+        dev.status = 'free';
+        dev.startedAt = null;
+        dev.segmentStartedAt = null;
+        dev.accruedSingleMs = 0;
+        dev.accruedMultiMs = 0;
+        persistState();
+        renderAll();
+
+        const daily = getDailySummary();
+        const hookRes = await sendWebhook({
+          event: 'session_closed',
+          date: new Date(now).toLocaleDateString('en-CA'),
+          device: record.deviceName,
+          type: record.deviceType,
+          closedBy: record.closedBy,
+          startTime: formatTime(record.startedAt),
+          endTime: formatTime(record.endedAt),
+          singleDuration: formatDuration(record.singleMs),
+          multiDuration: formatDuration(record.multiMs),
+          totalDuration: formatDuration(record.totalMs),
+          singleCost: Number(record.singleCost.toFixed(2)),
+          multiCost: Number(record.multiCost.toFixed(2)),
+          totalCost: Number(record.totalCost.toFixed(2)),
+          dailyRevenue: Number(daily.revenue.toFixed(2)),
+          dailyExpenses: Number(daily.expenses.toFixed(2)),
+          dailyNet: Number(daily.net.toFixed(2))
+        });
+
+        openReceiptModal(record, hookRes);
+      }
+
+      function addExpense(title, amount, addedBy) {
+        const entry = {
+          id: `exp-${Date.now()}`,
+          title,
+          amount,
+          addedBy,
+          createdAt: Date.now()
+        };
+        state.expenses.unshift(entry);
+        persistState();
+
+        const daily = getDailySummary();
+        sendWebhook({
+          event: 'expense_added',
+          date: new Date(entry.createdAt).toLocaleDateString('en-CA'),
+          title: entry.title,
+          amount: Number(entry.amount.toFixed(2)),
+          addedBy: entry.addedBy,
+          dailyRevenue: Number(daily.revenue.toFixed(2)),
+          dailyExpenses: Number(daily.expenses.toFixed(2)),
+          dailyNet: Number(daily.net.toFixed(2))
+        });
+        return entry;
+      }
+
+      function openReceiptModal(record, hookRes) {
+        document.getElementById('receipt-title').textContent = `فاتورة ${record.deviceName}`;
+        document.getElementById('receipt-times').textContent = `من ${formatTime(record.startedAt)} إلى ${formatTime(record.endedAt)} • بواسطة: ${record.closedBy}`;
+        const body = document.getElementById('receipt-body');
+        const rows = [];
+        if (record.singleMs > 0) {
+          rows.push(`
+            <div class="flex items-center justify-between text-slate-300">
+              <span>فردي (${formatDuration(record.singleMs)})</span>
+              <span class="num font-bold text-white">${record.singleCost.toFixed(2)} ج.م</span>
+            </div>
+          `);
+        }
+        if (record.multiMs > 0) {
+          rows.push(`
+            <div class="flex items-center justify-between text-slate-300">
+              <span>مالتي (${formatDuration(record.multiMs)})</span>
+              <span class="num font-bold text-white">${record.multiCost.toFixed(2)} ج.م</span>
+            </div>
+          `);
+        }
+        rows.push(`
+          <div class="flex items-center justify-between border-t border-slate-800 pt-2 text-slate-400 text-xs">
+            <span>إجمالي المدة</span>
+            <span class="num font-bold text-slate-200">${formatDuration(record.totalMs)}</span>
+          </div>
+        `);
+        body.innerHTML = rows.join('');
+        document.getElementById('receipt-total').textContent = record.totalCost.toFixed(2);
+
+        const ws = document.getElementById('receipt-webhook-status');
+        if (state.settings.webhookUrl && state.settings.webhookUrl.trim()) {
+          ws.classList.remove('hidden');
+          if (hookRes && hookRes.sent) {
+            ws.className = 'text-center text-[11px] font-bold text-emerald-400';
+            ws.textContent = 'تم الإرسال إلى Google Sheet وتليجرام ✓';
+          } else {
+            ws.className = 'text-center text-[11px] font-bold text-amber-400';
+            ws.textContent = 'تعذر الإرسال للرابط — تم الحفظ محلياً';
+          }
+        } else {
+          ws.classList.add('hidden');
+        }
+        document.getElementById('receipt-modal').classList.remove('hidden');
+      }
+
+      function openConfirm(title, message, onYes) {
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        confirmCallback = onYes;
+        document.getElementById('confirm-modal').classList.remove('hidden');
+      }
+
+      function ensureValidTabForRole() {
+        if (ui.role === 'staff') {
+          if (ui.activeTab !== 'devices' && ui.activeTab !== 'staff_log') ui.activeTab = 'devices';
+        } else if (ui.role === 'admin') {
+          if (ui.activeTab === 'staff_log') ui.activeTab = 'history';
+        }
+      }
+
+      function renderHeader() {
+        ensureValidTabForRole();
+        const ps4Count = state.devices.filter((d) => d.type === 'ps4').length;
+        const ps5Count = state.devices.filter((d) => d.type === 'ps5').length;
+        document.getElementById('header-summary').innerHTML =
+          `<span class="text-blue-300 font-bold">${ps4Count}</span> PS4 (<span class="num">${state.settings.ps4Single}/${state.settings.ps4Multi}</span> ج) • <span class="text-violet-300 font-bold">${ps5Count}</span> PS5 (<span class="num">${state.settings.ps5Single}/${state.settings.ps5Multi}</span> ج)`;
+
+        const nav = document.getElementById('app-nav');
+        const dot = document.getElementById('role-indicator-dot');
+        const label = document.getElementById('role-current-label');
+        const banner = document.getElementById('sync-note');
+        const bannerText = document.getElementById('role-banner-text');
+
+        const isAuth = ui.role === 'admin' || ui.role === 'staff';
+        nav.classList.toggle('hidden', !isAuth);
+        document.getElementById('btn-open-role-modal').classList.toggle('hidden', ui.role === 'locked');
+        document.getElementById('nav-tab-devices').textContent = `الأجهزة (${state.devices.length})`;
+
+        if (ui.role === 'admin') {
+          dot.className = 'w-2 h-2 rounded-full bg-blue-400';
+          label.textContent = 'المالك (تبديل / خروج)';
+          banner.className = 'no-print rounded-xl border border-blue-500/25 bg-blue-950/30 px-4 py-2.5 text-xs sm:text-sm text-blue-200 flex items-start gap-2.5';
+          bannerText.innerHTML = 'صلاحية <strong>المالك</strong> — متزامن لحظياً مع كل الموبايلات والشيت وتليجرام. تقدر تغيّر الباسووردات وتضيف أجهزة من <strong>الإعدادات والأجهزة</strong>.';
+        } else if (ui.role === 'staff') {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          label.textContent = 'الموظف (تبديل / خروج)';
+          banner.className = 'no-print rounded-xl border border-amber-500/30 bg-amber-950/25 px-4 py-2.5 text-xs sm:text-sm text-amber-200 flex items-start gap-2.5';
+          bannerText.innerHTML = 'صلاحية <strong>الموظف / الكاشير</strong> — متاح لك الأجهزة، إضافة مصروف، وعرض <strong>آخر 5 جلسات فقط</strong>.';
+        } else if (ui.role === 'customer') {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          label.textContent = ui.qrStrictMode ? 'دخول الإدارة' : 'الزبون (دخول)';
+          banner.className = 'no-print hidden';
+        } else {
+          banner.className = 'no-print hidden';
+        }
+
+        document.getElementById('nav-tab-staff-log').classList.toggle('hidden', ui.role !== 'staff');
+        document.getElementById('nav-tab-qr').classList.toggle('hidden', ui.role !== 'admin');
+        document.getElementById('nav-tab-history').classList.toggle('hidden', ui.role !== 'admin');
+        document.getElementById('nav-tab-settings').classList.toggle('hidden', ui.role !== 'admin');
+
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          const active = btn.dataset.tab === ui.activeTab;
+          const activeClass = ui.role === 'staff'
+            ? 'nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition bg-amber-600 text-white'
+            : 'nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition bg-blue-600 text-white';
+          const hiddenClass = btn.classList.contains('hidden') ? ' hidden' : '';
+          btn.className = (active ? activeClass : 'nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800') + hiddenClass;
+        });
+
+        document.getElementById('login-screen').classList.toggle('hidden', ui.role !== 'locked');
+        document.getElementById('tab-devices').classList.toggle('hidden', !isAuth || ui.activeTab !== 'devices');
+        document.getElementById('tab-staff_log').classList.toggle('hidden', ui.role !== 'staff' || ui.activeTab !== 'staff_log');
+        document.getElementById('tab-qr').classList.toggle('hidden', ui.role !== 'admin' || ui.activeTab !== 'qr');
+        document.getElementById('tab-history').classList.toggle('hidden', ui.role !== 'admin' || ui.activeTab !== 'history');
+        document.getElementById('tab-settings').classList.toggle('hidden', ui.role !== 'admin' || ui.activeTab !== 'settings');
+        document.getElementById('customer-view').classList.toggle('hidden', ui.role !== 'customer');
+      }
+
+      function renderFilterBar() {
+        const ps4Count = state.devices.filter((d) => d.type === 'ps4').length;
+        const ps5Count = state.devices.filter((d) => d.type === 'ps5').length;
+        const bar = document.getElementById('device-filter-bar');
+        const items = [
+          { key: 'all', label: `الكل (${state.devices.length})` },
+          { key: 'ps4', label: `PS4 (${ps4Count})` },
+          { key: 'ps5', label: `PS5 (${ps5Count})` }
+        ];
+        bar.innerHTML = items.map((item) => {
+          const active = ui.deviceFilter === item.key;
+          let cls = '';
+          if (active) {
+            cls = item.key === 'ps5'
+              ? 'bg-violet-600 text-white border-violet-500'
+              : item.key === 'ps4'
+              ? 'bg-blue-600 text-white border-blue-500'
+              : 'bg-white text-slate-900 border-white';
+          } else {
+            cls = item.key === 'ps5'
+              ? 'bg-slate-900 text-violet-300 border-slate-700 hover:border-violet-500/60'
+              : item.key === 'ps4'
+              ? 'bg-slate-900 text-blue-300 border-slate-700 hover:border-blue-500/60'
+              : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500';
+          }
+          return `<button type="button" data-filter="${item.key}" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-bold border transition ${cls}">${item.label}</button>`;
+        }).join('');
+      }
+
+      function renderDevices() {
+        renderFilterBar();
+        const isStaff = ui.role === 'staff';
+        const kpiGrid = document.getElementById('kpi-grid');
+        kpiGrid.className = isStaff ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-2 sm:grid-cols-4 gap-3';
+        document.getElementById('kpi-revenue-card').classList.toggle('hidden', isStaff);
+        document.getElementById('kpi-net-card').classList.toggle('hidden', isStaff);
+        document.getElementById('kpi-total-devices').textContent = String(state.devices.length);
+
+        const grid = document.getElementById('devices-grid');
+        const now = Date.now();
+        let activeCount = 0;
+        let runningSum = 0;
+
+        state.devices.forEach((dev) => {
+          const totals = getDeviceTotals(dev, now);
+          if (dev.status !== 'free') {
+            activeCount += 1;
+            runningSum += totals.totalCost;
+          }
+        });
+
+        const visible = state.devices.filter((d) =>
+          ui.deviceFilter === 'all' ? true : d.type === ui.deviceFilter
+        );
+
+        grid.innerHTML = visible.map((dev) => {
+          const totals = getDeviceTotals(dev, now);
+          const isPs5 = dev.type === 'ps5';
+          const cardTypeClass = isPs5 ? 'ps5-card' : '';
+          const statusClass = dev.status === 'running' ? 'running' : dev.status === 'paused' ? 'paused' : '';
+          const typeBadge = isPs5
+            ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-violet-500/20 text-violet-200 border border-violet-500/40 num">PS5</span>`
+            : `<span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-blue-500/20 text-blue-200 border border-blue-500/40 num">PS4</span>`;
+
+          const badge =
+            dev.status === 'running'
+              ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span>شغال</span>`
+              : dev.status === 'paused'
+              ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">متوقف مؤقتاً</span>`
+              : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700">متاح</span>`;
+
+          if (dev.status === 'free') {
+            return `
+              <article class="ps-card ${cardTypeClass} rounded-2xl p-5 flex flex-col justify-between gap-4">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h3 class="text-xl font-extrabold text-white">${dev.name}</h3>
+                      ${typeBadge}
+                    </div>
+                    <p class="text-xs text-slate-400 mt-0.5">جاهز للتشغيل — اختر نوع اللعب لبدء الوقت</p>
+                  </div>
+                  ${badge}
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <button type="button" data-action="start-single" data-id="${dev.id}" class="py-3 px-3 rounded-xl ${isPs5 ? 'bg-violet-600 hover:bg-violet-500' : 'bg-blue-600 hover:bg-blue-500'} text-white font-bold text-sm transition flex flex-col items-center">
+                    <span>بدء فردي</span>
+                    <span class="text-xs font-semibold opacity-90 mt-0.5"><span class="num">${totals.rates.single}</span> ج / س</span>
+                  </button>
+                  <button type="button" data-action="start-multi" data-id="${dev.id}" class="py-3 px-3 rounded-xl ${isPs5 ? 'bg-fuchsia-600 hover:bg-fuchsia-500' : 'bg-indigo-600 hover:bg-indigo-500'} text-white font-bold text-sm transition flex flex-col items-center">
+                    <span>بدء مالتي</span>
+                    <span class="text-xs font-semibold opacity-90 mt-0.5"><span class="num">${totals.rates.multi}</span> ج / س</span>
+                  </button>
+                </div>
+                <button type="button" data-action="preview-customer" data-id="${dev.id}" class="w-full py-2 rounded-xl bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-xs font-bold transition">
+                  معاينة شاشة الزبون (QR)
+                </button>
+              </article>
+            `;
+          }
+
+          const modeHint = dev.mode === 'single'
+            ? `فردي (${totals.rates.single} ج/س)`
+            : `مالتي (${totals.rates.multi} ج/س)`;
+
+          return `
+            <article class="ps-card ${cardTypeClass} ${statusClass} rounded-2xl p-5 flex flex-col gap-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <h3 class="text-xl font-extrabold text-white">${dev.name}</h3>
+                    ${typeBadge}
+                  </div>
+                  <p class="text-xs text-slate-400 mt-0.5">بدأ الساعة <span class="text-slate-200 font-semibold">${formatTime(dev.startedAt)}</span> • ${modeHint}</p>
+                </div>
+                ${badge}
+              </div>
+
+              <div class="grid grid-cols-2 gap-3 rounded-xl bg-slate-950/75 border border-slate-800/90 p-3.5 text-center">
+                <div>
+                  <p class="text-xs text-slate-400 mb-1">الوقت المنقضي</p>
+                  <p class="text-xl sm:text-2xl font-extrabold text-white num" data-timer="${dev.id}">${formatDuration(totals.totalMs)}</p>
+                </div>
+                <div class="border-r border-slate-800/90">
+                  <p class="text-xs text-slate-400 mb-1">الحساب الآن</p>
+                  <p class="text-xl sm:text-2xl font-extrabold text-emerald-400"><span class="num" data-cost="${dev.id}">${totals.totalCost.toFixed(2)}</span> <span class="text-xs font-bold text-emerald-200">ج</span></p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-action="switch-single" data-id="${dev.id}" class="py-2 rounded-xl text-xs font-bold border transition ${
+                  dev.mode === 'single'
+                    ? (isPs5 ? 'bg-violet-600/25 border-violet-500 text-violet-200' : 'bg-blue-600/20 border-blue-500 text-blue-200')
+                    : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:text-white'
+                }">فردي (${totals.rates.single} ج)</button>
+                <button type="button" data-action="switch-multi" data-id="${dev.id}" class="py-2 rounded-xl text-xs font-bold border transition ${
+                  dev.mode === 'multi'
+                    ? (isPs5 ? 'bg-fuchsia-600/25 border-fuchsia-500 text-fuchsia-200' : 'bg-indigo-600/20 border-indigo-500 text-indigo-200')
+                    : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:text-white'
+                }">مالتي (${totals.rates.multi} ج)</button>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button type="button" data-action="pause" data-id="${dev.id}" class="flex-1 py-2.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-200 text-xs sm:text-sm font-bold transition">
+                  ${dev.status === 'running' ? 'إيقاف مؤقت' : 'استكمال الوقت'}
+                </button>
+                <button type="button" data-action="close" data-id="${dev.id}" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold transition">
+                  إنهاء وإصدار الفاتورة
+                </button>
+              </div>
+
+              <button type="button" data-action="preview-customer" data-id="${dev.id}" class="w-full py-2 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-xs font-bold transition">
+                شوف الزبون شايف إيه دلوقتي
+              </button>
+            </article>
+          `;
+        }).join('');
+
+        document.getElementById('kpi-active').textContent = String(activeCount);
+        document.getElementById('kpi-running-total').textContent = runningSum.toFixed(2);
+        if (!isStaff) {
+          const daily = getDailySummary();
+          document.getElementById('kpi-revenue').textContent = daily.revenue.toFixed(2);
+          const netEl = document.getElementById('kpi-net');
+          netEl.textContent = daily.net.toFixed(2);
+          netEl.className = daily.net > 0 ? 'num text-emerald-400' : daily.net < 0 ? 'num text-rose-400' : 'num text-white';
+        }
+      }
+
+      function renderSessionRows(records) {
+        if (records.length === 0) {
+          return `
+            <tr>
+              <td colspan="6" class="px-4 py-8 text-center text-slate-500 text-sm">مفيش جلسات انتهت النهارده لسه.</td>
+            </tr>
+          `;
+        }
+        return records.map((r) => {
+          const parts = [];
+          if (r.singleMs > 0) parts.push(`فردي ${formatShortDuration(r.singleMs)}`);
+          if (r.multiMs > 0) parts.push(`مالتي ${formatShortDuration(r.multiMs)}`);
+          const isPs5 = r.deviceType === 'PS5';
+          return `
+            <tr class="hover:bg-slate-800/40">
+              <td class="px-4 py-3 font-bold whitespace-nowrap ${isPs5 ? 'text-violet-300' : 'text-blue-300'}">${r.deviceName}</td>
+              <td class="px-4 py-3 text-slate-300 whitespace-nowrap">${formatTime(r.startedAt)}</td>
+              <td class="px-4 py-3 text-slate-300 whitespace-nowrap">${formatTime(r.endedAt)}</td>
+              <td class="px-4 py-3 text-slate-200 whitespace-nowrap"><span class="num">${formatDuration(r.totalMs)}</span></td>
+              <td class="px-4 py-3 text-slate-400 text-xs whitespace-nowrap">${parts.join(' + ') || '—'}</td>
+              <td class="px-4 py-3 font-extrabold text-emerald-400 whitespace-nowrap"><span class="num">${Number(r.totalCost).toFixed(2)}</span> ج.م</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderStaffLog() {
+        const last5 = state.history.slice(0, 5);
+        document.getElementById('staff-last5-count').textContent = String(last5.length);
+        document.getElementById('staff-history-tbody').innerHTML = renderSessionRows(last5);
+      }
+
+      function renderQrCodes() {
+        const baseInput = document.getElementById('base-url-input');
+        if (document.activeElement !== baseInput) {
+          baseInput.value = state.settings.baseUrl || detectCurrentBaseUrl();
+        }
+        document.getElementById('btn-print-qr-label').textContent = `طباعة الأكواد (${state.devices.length})`;
+        const host = document.getElementById('qr-print-grid');
+        const cleanBase = (state.settings.baseUrl || detectCurrentBaseUrl()).trim();
+
+        host.innerHTML = state.devices.map((dev) => {
+          const rates = getRatesForDevice(dev);
+          const targetUrl = `${cleanBase}#device=${dev.id}`;
+          let svgHtml = '';
+          if (typeof window.qrcode === 'function') {
+            const qr = window.qrcode(0, 'M');
+            qr.addData(targetUrl);
+            qr.make();
+            svgHtml = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+          } else {
+            svgHtml = `<div class="p-4 text-xs text-slate-600 text-center">تعذر توليد الكود</div>`;
+          }
+          const pillColor = dev.type === 'ps5' ? 'bg-violet-700' : 'bg-blue-700';
+          return `
+            <div class="qr-card-item rounded-2xl bg-white text-slate-900 border border-slate-200 p-6 flex flex-col items-center text-center gap-3 shadow-lg">
+              <div class="qr-badge-print px-3.5 py-1 rounded-full ${pillColor} text-white text-xs font-extrabold num">Princess PS • ${dev.label}</div>
+              <h3 class="text-2xl font-extrabold text-slate-900">${dev.name}</h3>
+              <div class="qr-box w-44 h-44 p-2 rounded-xl border-2 border-slate-900 bg-white">${svgHtml}</div>
+              <p class="text-sm font-bold text-slate-700">امسح الكود لمعرفة الوقت والحساب</p>
+              <p class="text-xs text-slate-600">فردي <span class="num font-bold">${rates.single}</span> ج/س • مالتي <span class="num font-bold">${rates.multi}</span> ج/س</p>
+              <span class="text-[10px] text-slate-400 num break-all">${targetUrl}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderHistory() {
+        const daily = getDailySummary();
+        document.getElementById('sum-revenue').textContent = daily.revenue.toFixed(2);
+        document.getElementById('sum-sessions').textContent = String(state.history.length);
+        document.getElementById('sum-expenses').textContent = daily.expenses.toFixed(2);
+        document.getElementById('sum-expense-count').textContent = String(state.expenses.length);
+        const netEl = document.getElementById('sum-net');
+        netEl.textContent = daily.net.toFixed(2);
+        netEl.className = daily.net > 0 ? 'num text-emerald-400' : daily.net < 0 ? 'num text-rose-400' : 'num text-white';
+
+        const expList = document.getElementById('expenses-list');
+        if (state.expenses.length === 0) {
+          expList.innerHTML = `<p class="text-xs text-slate-500 py-1">مفيش مصاريف مسجلة النهارده.</p>`;
+        } else {
+          expList.innerHTML = state.expenses.map((ex) => `
+            <div class="flex items-center justify-between gap-2 rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 text-xs sm:text-sm">
+              <div class="min-w-0">
+                <span class="font-bold text-slate-200">${ex.title}</span>
+                <span class="text-[11px] text-slate-500 mr-2">${formatTime(ex.createdAt)}${ex.addedBy ? ' • ' + ex.addedBy : ''}</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="font-extrabold text-rose-400 num">-${Number(ex.amount).toFixed(2)} ج</span>
+                <button type="button" data-del-expense="${ex.id}" class="text-slate-500 hover:text-rose-400 text-xs font-bold px-1.5 py-0.5 rounded-lg hover:bg-rose-950/50 transition">حذف</button>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        document.getElementById('history-tbody').innerHTML = renderSessionRows(state.history);
+      }
+
+      function renderSettings() {
+        document.getElementById('rate-ps4-single').value = state.settings.ps4Single;
+        document.getElementById('rate-ps4-multi').value = state.settings.ps4Multi;
+        document.getElementById('rate-ps5-single').value = state.settings.ps5Single;
+        document.getElementById('rate-ps5-multi').value = state.settings.ps5Multi;
+        document.getElementById('rounding-select').value = state.settings.rounding;
+        document.getElementById('pin-input').value = state.settings.pin;
+        document.getElementById('staff-pin-input').value = state.settings.staffPin;
+        document.getElementById('webhook-url-input').value = state.settings.webhookUrl || DEFAULT_WEBHOOK_URL;
+
+        const list = document.getElementById('manage-devices-list');
+        list.innerHTML = state.devices.map((d) => {
+          const isPs5 = d.type === 'ps5';
+          const isBusy = d.status !== 'free';
+          return `
+            <div class="flex items-center justify-between gap-2 rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 text-xs sm:text-sm">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold num ${isPs5 ? 'bg-violet-500/20 text-violet-200' : 'bg-blue-500/20 text-blue-200'}">${d.label}</span>
+                <span class="font-bold text-white truncate">${d.name}</span>
+              </div>
+              <button type="button" data-del-device="${d.id}" ${isBusy ? 'disabled' : ''} class="px-2 py-1 rounded-lg text-xs font-bold transition ${
+                isBusy
+                  ? 'text-slate-600 cursor-not-allowed'
+                  : 'text-rose-400 hover:bg-rose-950/60'
+              }">${isBusy ? 'شغال' : 'حذف'}</button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderCustomerView() {
+        const previewBar = document.getElementById('customer-preview-bar');
+        previewBar.classList.toggle('hidden', ui.qrStrictMode);
+
+        if (!ui.qrStrictMode) {
+          const picker = document.getElementById('customer-device-picker');
+          picker.innerHTML = state.devices.map((d) => {
+            const active = d.id === ui.customerDeviceId;
+            return `<button type="button" data-pick-device="${d.id}" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+              active
+                ? (d.type === 'ps5' ? 'bg-violet-600 border-violet-500 text-white' : 'bg-emerald-600 border-emerald-500 text-white')
+                : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+            }">${d.label} - ${d.name}</button>`;
+          }).join('');
+        }
+
+        const dev = state.devices.find((d) => d.id === ui.customerDeviceId) || state.devices[0];
+        const host = document.getElementById('customer-card-host');
+        if (!dev) {
+          host.innerHTML = `<div class="ps-card rounded-3xl p-7 text-center text-slate-300">الجهاز غير موجود.</div>`;
+          return;
+        }
+        const totals = getDeviceTotals(dev, Date.now());
+        const isPs5 = dev.type === 'ps5';
+
+        if (dev.status === 'free') {
+          host.innerHTML = `
+            <div class="ps-card ${isPs5 ? 'ps5-card' : ''} rounded-3xl p-7 text-center space-y-5 shadow-2xl">
+              <div class="inline-flex px-3 py-1 rounded-full text-xs font-extrabold num ${isPs5 ? 'bg-violet-500/20 text-violet-200 border border-violet-500/40' : 'bg-blue-500/20 text-blue-200 border border-blue-500/40'}">Princess PS • ${dev.label}</div>
+              <div>
+                <h2 class="text-2xl font-extrabold text-white">${dev.name}</h2>
+                <p class="text-sm text-slate-400 mt-1">الجهاز متاح حالياً — لم يتم فتح وقت بعد</p>
+              </div>
+              <div class="grid grid-cols-2 gap-3 rounded-2xl bg-slate-950/70 border border-slate-800 p-4 text-sm">
+                <div>
+                  <p class="text-xs text-slate-400 mb-0.5">الساعة فردي</p>
+                  <p class="font-extrabold text-white"><span class="num">${totals.rates.single}</span> ج.م</p>
+                </div>
+                <div class="border-r border-slate-800">
+                  <p class="text-xs text-slate-400 mb-0.5">الساعة مالتي</p>
+                  <p class="font-extrabold text-white"><span class="num">${totals.rates.multi}</span> ج.م</p>
+                </div>
+              </div>
+              <p class="text-xs text-slate-500">اطلب من الأدمن يفتحلك الوقت أول ما تقعد.</p>
+            </div>
+          `;
+          return;
+        }
+
+        const badge =
+          dev.status === 'running'
+            ? `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"><span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>الوقت شغال</span>`
+            : `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">الوقت متوقف مؤقتاً</span>`;
+
+        host.innerHTML = `
+          <div class="ps-card ${isPs5 ? 'ps5-card' : ''} ${dev.status === 'running' ? 'running' : 'paused'} rounded-3xl p-7 text-center space-y-5 shadow-2xl">
+            <div class="space-y-2">
+              <div class="flex items-center justify-center gap-2">
+                ${badge}
+                <span class="px-2.5 py-1 rounded-full text-xs font-extrabold num ${isPs5 ? 'bg-violet-500/20 text-violet-200 border border-violet-500/40' : 'bg-blue-500/20 text-blue-200 border border-blue-500/40'}">${dev.label}</span>
+              </div>
+              <h2 class="text-3xl font-extrabold text-white">${dev.name}</h2>
+              <p class="text-xs text-slate-400">بدأ اللعب الساعة <span class="text-slate-200 font-bold">${formatTime(dev.startedAt)}</span> • الوضع الحالي: <strong class="text-white">${dev.mode === 'single' ? 'فردي' : 'مالتي'}</strong></p>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950/80 border border-slate-800 p-5 space-y-1">
+              <p class="text-xs text-slate-400">بقالك بتلعب</p>
+              <p id="cust-timer" class="text-4xl font-extrabold text-white num">${formatDuration(totals.totalMs)}</p>
+            </div>
+
+            <div class="rounded-2xl bg-emerald-950/40 border border-emerald-500/30 p-5 space-y-1">
+              <p class="text-xs text-emerald-200">حسابك حتى الآن</p>
+              <p class="text-4xl font-extrabold text-emerald-400"><span id="cust-cost" class="num">${totals.totalCost.toFixed(2)}</span> <span class="text-base font-bold text-emerald-200">ج.م</span></p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 text-xs text-slate-400">
+              <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-3">
+                <p class="mb-0.5">وقت فردي (${totals.rates.single} ج/س)</p>
+                <p id="cust-single-ms" class="num font-bold text-slate-200">${formatDuration(totals.singleMs)}</p>
+              </div>
+              <div class="rounded-xl bg-slate-950/60 border border-slate-800 p-3">
+                <p class="mb-0.5">وقت مالتي (${totals.rates.multi} ج/س)</p>
+                <p id="cust-multi-ms" class="num font-bold text-slate-200">${formatDuration(totals.multiMs)}</p>
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-500">شاشة عرض فقط — تتحدث تلقائياً كل ثانية</p>
+          </div>
+        `;
+      }
+
+      function updateLiveNumbersOnly() {
+        const now = Date.now();
+        let runningSum = 0;
+        state.devices.forEach((dev) => {
+          const totals = getDeviceTotals(dev, now);
+          if (dev.status !== 'free') runningSum += totals.totalCost;
+          const tEl = document.querySelector(`[data-timer="${dev.id}"]`);
+          const cEl = document.querySelector(`[data-cost="${dev.id}"]`);
+          if (tEl) tEl.textContent = formatDuration(totals.totalMs);
+          if (cEl) cEl.textContent = totals.totalCost.toFixed(2);
+        });
+        const kpiRun = document.getElementById('kpi-running-total');
+        if (kpiRun) kpiRun.textContent = runningSum.toFixed(2);
+
+        if (ui.role === 'customer') {
+          const dev = state.devices.find((d) => d.id === ui.customerDeviceId);
+          if (dev) {
+            const totals = getDeviceTotals(dev, now);
+            const ct = document.getElementById('cust-timer');
+            const cc = document.getElementById('cust-cost');
+            const cs = document.getElementById('cust-single-ms');
+            const cm = document.getElementById('cust-multi-ms');
+            if (ct) ct.textContent = formatDuration(totals.totalMs);
+            if (cc) cc.textContent = totals.totalCost.toFixed(2);
+            if (cs) cs.textContent = formatDuration(totals.singleMs);
+            if (cm) cm.textContent = formatDuration(totals.multiMs);
+          }
+        }
+      }
+
+      function renderLoginScreen() {
+        const title = document.getElementById('login-title');
+        const sub = document.getElementById('login-subtitle');
+        if (ui.loginTarget === 'staff') {
+          title.textContent = 'دخول الموظف / الكاشير';
+          sub.textContent = 'اكتب باسوورد الموظف لفتح شاشة الأجهزة والمصاريف';
+        } else if (ui.loginTarget === 'admin') {
+          title.textContent = 'دخول المالك / الأدمن';
+          sub.textContent = 'اكتب باسوورد المالك لفتح لوحة التحكم الكاملة';
+        } else {
+          title.textContent = 'Princess PS';
+          sub.textContent = 'اكتب الباسوورد للدخول (مالك أو موظف)';
+        }
+      }
+
+      function renderAll() {
+        renderHeader();
+        if (ui.role === 'locked') renderLoginScreen();
+        else if (ui.role === 'customer') renderCustomerView();
+        else if (ui.activeTab === 'devices') renderDevices();
+        else if (ui.activeTab === 'staff_log') renderStaffLog();
+        else if (ui.activeTab === 'qr') renderQrCodes();
+        else if (ui.activeTab === 'history') renderHistory();
+        else if (ui.activeTab === 'settings') renderSettings();
+      }
+
+      function openRoleModal() {
+        document.getElementById('role-choice-step').classList.remove('hidden');
+        document.getElementById('role-pin-step').classList.add('hidden');
+        document.getElementById('pin-error').classList.add('hidden');
+        document.getElementById('pin-verify-input').value = '';
+        pendingRole = null;
+        document.getElementById('role-modal').classList.remove('hidden');
+      }
+
+      function closeRoleModal() {
+        document.getElementById('role-modal').classList.add('hidden');
+      }
+
+      // Events
+      document.getElementById('app-nav').addEventListener('click', (e) => {
+        const btn = e.target.closest('.nav-tab');
+        if (!btn) return;
+        ui.activeTab = btn.dataset.tab;
+        renderAll();
+      });
+
+      document.getElementById('device-filter-bar').addEventListener('click', (e) => {
+        const btn = e.target.closest('.filter-pill');
+        if (!btn) return;
+        ui.deviceFilter = btn.dataset.filter;
+        renderDevices();
+      });
+
+      document.getElementById('btn-open-role-modal').addEventListener('click', openRoleModal);
+      document.getElementById('btn-role-modal-close').addEventListener('click', closeRoleModal);
+
+      document.getElementById('role-choice-step').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-choose-role]');
+        if (!btn) return;
+        const chosen = btn.dataset.chooseRole;
+        if (chosen === 'customer') {
+          ui.role = 'customer';
+          ui.qrStrictMode = Boolean(qrHashMatch);
+          closeRoleModal();
+          renderAll();
+          return;
+        }
+        pendingRole = chosen;
+        document.getElementById('role-choice-step').classList.add('hidden');
+        document.getElementById('role-pin-step').classList.remove('hidden');
+        document.getElementById('pin-error').classList.add('hidden');
+        document.getElementById('pin-verify-input').value = '';
+        document.getElementById('pin-target-title').textContent = chosen === 'admin' ? 'دخول المالك / الأدمن' : 'دخول الموظف / الكاشير';
+        document.getElementById('pin-target-hint').textContent = chosen === 'admin' ? 'اكتب باسوورد المالك' : 'اكتب باسوورد الموظف';
+        setTimeout(() => document.getElementById('pin-verify-input').focus(), 50);
+      });
+
+      document.getElementById('btn-pin-back').addEventListener('click', () => {
+        document.getElementById('role-pin-step').classList.add('hidden');
+        document.getElementById('role-choice-step').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-pin-confirm').addEventListener('click', () => {
+        const val = document.getElementById('pin-verify-input').value.trim();
+        const expected = pendingRole === 'admin' ? String(state.settings.pin) : String(state.settings.staffPin);
+        if (val === expected) {
+          ui.role = pendingRole;
+          ui.activeTab = 'devices';
+          closeRoleModal();
+          renderAll();
+          showToast(pendingRole === 'admin' ? 'تم الدخول بحساب المالك' : 'تم الدخول بحساب الموظف');
+        } else {
+          document.getElementById('pin-error').classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('pin-verify-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') document.getElementById('btn-pin-confirm').click();
+      });
+
+      document.getElementById('devices-grid').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = Number(btn.dataset.id);
+        const action = btn.dataset.action;
+        if (action === 'start-single') startDevice(id, 'single');
+        else if (action === 'start-multi') startDevice(id, 'multi');
+        else if (action === 'pause') togglePauseDevice(id);
+        else if (action === 'switch-single') switchMode(id, 'single');
+        else if (action === 'switch-multi') switchMode(id, 'multi');
+        else if (action === 'close') closeSession(id);
+        else if (action === 'preview-customer') {
+          ui.role = 'customer';
+          ui.qrStrictMode = false;
+          ui.customerDeviceId = id;
+          renderAll();
+        }
+      });
+
+      document.getElementById('customer-device-picker').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-pick-device]');
+        if (!btn) return;
+        ui.customerDeviceId = Number(btn.dataset.pickDevice);
+        renderCustomerView();
+      });
+
+      document.getElementById('base-url-input').addEventListener('input', (e) => {
+        state.settings.baseUrl = e.target.value;
+        persistState();
+        renderQrCodes();
+      });
+
+      document.getElementById('btn-print-qr').addEventListener('click', () => {
+        window.print();
+      });
+
+      document.getElementById('btn-add-expense').addEventListener('click', () => {
+        const titleEl = document.getElementById('expense-title');
+        const amtEl = document.getElementById('expense-amount');
+        const title = titleEl.value.trim();
+        const amount = Number(amtEl.value);
+        if (!title || !amount || amount <= 0) {
+          showToast('اكتب وصف المصروف ومبلغ أكبر من صفر');
+          return;
+        }
+        addExpense(title, amount, 'المالك');
+        titleEl.value = '';
+        amtEl.value = '';
+        renderHistory();
+        showToast('تم إضافة المصروف وإرساله للشيت وتليجرام');
+      });
+
+      document.getElementById('btn-staff-add-expense').addEventListener('click', () => {
+        const titleEl = document.getElementById('staff-expense-title');
+        const amtEl = document.getElementById('staff-expense-amount');
+        const confirmEl = document.getElementById('staff-expense-confirm');
+        const title = titleEl.value.trim();
+        const amount = Number(amtEl.value);
+        if (!title || !amount || amount <= 0) {
+          showToast('اكتب وصف المصروف ومبلغ أكبر من صفر');
+          return;
+        }
+        addExpense(title, amount, 'موظف');
+        titleEl.value = '';
+        amtEl.value = '';
+        confirmEl.textContent = `تم تسجيل "${title}" بقيمة ${amount.toFixed(2)} ج.م وإرساله لحساب المالك.`;
+        confirmEl.classList.remove('hidden');
+        showToast('تم تسجيل المصروف بنجاح');
+      });
+
+      document.getElementById('expenses-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-del-expense]');
+        if (!btn) return;
+        const id = btn.dataset.delExpense;
+        state.expenses = state.expenses.filter((ex) => ex.id !== id);
+        persistState();
+        renderHistory();
+        showToast('تم حذف البند');
+      });
+
+      document.getElementById('btn-add-device').addEventListener('click', () => {
+        const nameEl = document.getElementById('new-device-name');
+        const typeEl = document.getElementById('new-device-type');
+        const type = typeEl.value;
+        const maxId = state.devices.reduce((m, d) => Math.max(m, d.id), 0);
+        const nextId = maxId + 1;
+        const name = nameEl.value.trim() || `جهاز ${nextId}`;
+        state.devices.push({
+          id: nextId,
+          type,
+          label: type.toUpperCase(),
+          name,
+          status: 'free',
+          mode: 'single',
+          startedAt: null,
+          segmentStartedAt: null,
+          accruedSingleMs: 0,
+          accruedMultiMs: 0
+        });
+        nameEl.value = '';
+        persistState();
+        renderAll();
+        showToast(`تمت إضافة ${type.toUpperCase()} • ${name}`);
+      });
+
+      document.getElementById('manage-devices-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-del-device]');
+        if (!btn || btn.disabled) return;
+        const id = Number(btn.dataset.delDevice);
+        if (state.devices.length <= 1) {
+          showToast('لازم يكون فيه جهاز واحد على الأقل');
+          return;
+        }
+        const dev = state.devices.find((d) => d.id === id);
+        openConfirm('حذف جهاز', `متأكد إنك عايز تحذف ${dev ? dev.name : 'الجهاز'}؟`, () => {
+          state.devices = state.devices.filter((d) => d.id !== id);
+          persistState();
+          renderAll();
+          showToast('تم حذف الجهاز');
+        });
+      });
+
+      document.getElementById('btn-save-settings').addEventListener('click', () => {
+        const p4s = Number(document.getElementById('rate-ps4-single').value);
+        const p4m = Number(document.getElementById('rate-ps4-multi').value);
+        const p5s = Number(document.getElementById('rate-ps5-single').value);
+        const p5m = Number(document.getElementById('rate-ps5-multi').value);
+        const rounding = document.getElementById('rounding-select').value;
+        const pin = document.getElementById('pin-input').value.trim();
+        const staffPin = document.getElementById('staff-pin-input').value.trim();
+        const webhookUrl = document.getElementById('webhook-url-input').value.trim();
+
+        if (p4s <= 0 || p4m <= 0 || p5s <= 0 || p5m <= 0 || isNaN(p4s) || isNaN(p4m) || isNaN(p5s) || isNaN(p5m)) {
+          showToast('من فضلك أدخل أسعار صحيحة أكبر من صفر');
+          return;
+        }
+        if (!pin || pin.length < 2 || !staffPin || staffPin.length < 2) {
+          showToast('من فضلك أدخل باسوورد لا يقل عن رقمين لكل حساب');
+          return;
+        }
+        if (pin === staffPin) {
+          showToast('لازم باسوورد المالك يكون مختلف عن باسوورد الموظف');
+          return;
+        }
+        const adminPinChanged = pin !== String(state.settings.pin);
+        const staffPinChanged = staffPin !== String(state.settings.staffPin);
+
+        state.settings.ps4Single = p4s;
+        state.settings.ps4Multi = p4m;
+        state.settings.ps5Single = p5s;
+        state.settings.ps5Multi = p5m;
+        state.settings.rounding = rounding;
+        state.settings.pin = pin;
+        state.settings.staffPin = staffPin;
+        state.settings.webhookUrl = webhookUrl;
+        persistState();
+        renderAll();
+
+        if (adminPinChanged || staffPinChanged) {
+          sendWebhook({
+            event: 'pin_changed',
+            date: new Date().toLocaleDateString('en-CA'),
+            time: formatTime(Date.now()),
+            adminPinChanged,
+            staffPinChanged,
+            adminPin: pin,
+            staffPin: staffPin
+          });
+          showToast('تم حفظ الإعدادات وإرسال الباسوورد الجديد لتليجرام');
+        } else {
+          showToast('تم حفظ الإعدادات وتحديث كل الموبايلات');
+        }
+      });
+
+      document.getElementById('btn-clear-history').addEventListener('click', () => {
+        if (state.history.length === 0 && state.expenses.length === 0) {
+          showToast('السجل فاضي أصلاً');
+          return;
+        }
+        openConfirm('تصفير حساب اليوم', 'متأكد إنك عايز تمسح الجلسات والمصاريف من سجل اليوم؟', () => {
+          state.history = [];
+          state.expenses = [];
+          persistState();
+          renderAll();
+          showToast('تم تصفير حساب اليوم');
+        });
+      });
+
+      document.getElementById('btn-close-receipt').addEventListener('click', () => {
+        document.getElementById('receipt-modal').classList.add('hidden');
+      });
+
+      document.getElementById('btn-confirm-yes').addEventListener('click', () => {
+        document.getElementById('confirm-modal').classList.add('hidden');
+        if (typeof confirmCallback === 'function') confirmCallback();
+        confirmCallback = null;
+      });
+
+      document.getElementById('btn-confirm-no').addEventListener('click', () => {
+        document.getElementById('confirm-modal').classList.add('hidden');
+        confirmCallback = null;
+      });
+
+      // Login screen handlers (auto-detects Admin PIN vs Staff PIN!)
+      function handleLoginSubmit() {
+        const input = document.getElementById('login-pin-input');
+        const err = document.getElementById('login-pin-error');
+        const val = input.value.trim();
+        const adminPin = String(state.settings.pin);
+        const staffPin = String(state.settings.staffPin);
+
+        if (ui.loginTarget === 'staff') {
+          if (val === staffPin) {
+            ui.role = 'staff';
+            ui.activeTab = 'devices';
+            input.value = '';
+            err.classList.add('hidden');
+            renderAll();
+            showToast('تم الدخول بحساب الموظف');
+            return;
+          }
+        } else if (ui.loginTarget === 'admin') {
+          if (val === adminPin) {
+            ui.role = 'admin';
+            ui.activeTab = 'devices';
+            input.value = '';
+            err.classList.add('hidden');
+            renderAll();
+            showToast('تم الدخول بحساب المالك');
+            return;
+          }
+        } else {
+          if (val === adminPin) {
+            ui.role = 'admin';
+            ui.activeTab = 'devices';
+            input.value = '';
+            err.classList.add('hidden');
+            renderAll();
+            showToast('تم الدخول بحساب المالك');
+            return;
+          }
+          if (val === staffPin) {
+            ui.role = 'staff';
+            ui.activeTab = 'devices';
+            input.value = '';
+            err.classList.add('hidden');
+            renderAll();
+            showToast('تم الدخول بحساب الموظف');
+            return;
+          }
+        }
+        err.classList.remove('hidden');
+      }
+
+      document.getElementById('btn-login-submit').addEventListener('click', handleLoginSubmit);
+      document.getElementById('login-pin-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') handleLoginSubmit();
+      });
+
+      document.getElementById('btn-logout-lock').addEventListener('click', () => {
+        ui.role = 'locked';
+        ui.loginTarget = 'any';
+        closeRoleModal();
+        renderAll();
+        showToast('تم تسجيل الخروج وقفل الشاشة');
+      });
+
+      // Init
+      renderAll();
+      initFirebase();
+      setInterval(updateLiveNumbersOnly, 1000);
+    })();
+  </script>
+</body>
+</html>
