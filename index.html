@@ -21,6 +21,21 @@
       background-color: #090e1a;
       color: #f1f5f9;
       -webkit-tap-highlight-color: transparent;
+      position: relative;
+      min-height: 100vh;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background-image:
+        linear-gradient(180deg, rgba(9, 14, 26, 0.72) 0%, rgba(9, 14, 26, 0.80) 100%),
+        url('./bg.jpg');
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      pointer-events: none;
     }
     .num {
       font-family: var(--font-num);
@@ -29,13 +44,15 @@
       display: inline-block;
     }
     .ps-card {
-      background: linear-gradient(160deg, #131c31 0%, #0f172a 100%);
-      border: 1px solid rgba(148, 163, 184, 0.14);
+      background: linear-gradient(160deg, rgba(19, 28, 49, 0.86) 0%, rgba(15, 23, 42, 0.90) 100%);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
       transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     }
     .ps-card.ps5-card {
-      background: linear-gradient(160deg, #191934 0%, #101528 100%);
-      border-color: rgba(139, 92, 246, 0.26);
+      background: linear-gradient(160deg, rgba(25, 25, 52, 0.86) 0%, rgba(16, 21, 40, 0.90) 100%);
+      border-color: rgba(139, 92, 246, 0.30);
     }
     .ps-card.running {
       border-color: rgba(16, 185, 129, 0.5);
@@ -68,6 +85,9 @@
       body {
         background: #ffffff !important;
         color: #000000 !important;
+      }
+      body::before {
+        display: none !important;
       }
       .no-print { display: none !important; }
       #qr-print-grid {
@@ -523,7 +543,7 @@
   <footer class="no-print py-4 px-4 border-t border-slate-800/50">
     <div class="max-w-5xl mx-auto flex justify-end">
       <p dir="ltr" class="text-[11px] font-bold text-slate-400 tracking-widest uppercase font-sans">
-        BY <span class="text-slate-200">AHMED ELHABAL</span>
+        BY <span class="text-slate-200">AHMED ELHABAL</span> • <a href="tel:01285409888" class="text-blue-300 hover:text-blue-200 num">01285409888</a>
       </p>
     </div>
   </footer>
@@ -604,6 +624,27 @@
       <p id="receipt-webhook-status" class="hidden text-center text-[11px] font-bold"></p>
 
       <button id="btn-close-receipt" type="button" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition">تم — إغلاق الفاتورة</button>
+    </div>
+  </div>
+
+  <!-- Close Session TV Choice Modal -->
+  <div id="close-tv-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-4 shadow-2xl">
+      <div class="space-y-1 text-center">
+        <h3 class="text-base font-extrabold text-white" id="close-tv-title">إنهاء الوقت</h3>
+        <p class="text-xs text-slate-400">تحب تقفل الشاشة مع إصدار الفاتورة ولا تسيبها مفتوحة؟</p>
+      </div>
+      <div class="space-y-2">
+        <button id="btn-close-tv-off" type="button" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold transition">
+          إنهاء وإغلاق الشاشة
+        </button>
+        <button id="btn-close-tv-keep" type="button" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition">
+          إنهاء مع إبقاء الشاشة مفتوحة
+        </button>
+        <button id="btn-close-tv-cancel" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition">
+          إلغاء
+        </button>
+      </div>
     </div>
   </div>
 
@@ -996,6 +1037,7 @@
         dev.segmentStartedAt = now;
         dev.accruedSingleMs = 0;
         dev.accruedMultiMs = 0;
+        dev.tvPower = 'on';
         persistState();
         renderAll();
         showToast(`بدأ وقت ${dev.label} - ${dev.name} (${mode === 'single' ? 'فردي' : 'مالتي'})`);
@@ -1041,7 +1083,32 @@
         showToast(`${dev.name} اتغيّر إلى ${targetMode === 'single' ? 'فردي' : 'مالتي'}`);
       }
 
-      async function closeSession(id) {
+      function isTvPowerOn(dev) {
+        if (dev && (dev.tvPower === 'on' || dev.tvPower === 'off')) return dev.tvPower === 'on';
+        return dev ? dev.status !== 'free' : false;
+      }
+
+      function toggleTvPower(id) {
+        const dev = state.devices.find((d) => d.id === id);
+        if (!dev) return;
+        const nextOn = !isTvPowerOn(dev);
+        dev.tvPower = nextOn ? 'on' : 'off';
+        persistState();
+        renderAll();
+        showToast(nextOn ? `تم إرسال أمر تشغيل شاشة ${dev.name}` : `تم إرسال أمر إغلاق شاشة ${dev.name}`);
+      }
+
+      let pendingCloseDeviceId = null;
+
+      function openCloseTvModal(id) {
+        const dev = state.devices.find((d) => d.id === id);
+        if (!dev || dev.status === 'free') return;
+        pendingCloseDeviceId = id;
+        document.getElementById('close-tv-title').textContent = `إنهاء وقت ${dev.name}`;
+        document.getElementById('close-tv-modal').classList.remove('hidden');
+      }
+
+      async function closeSession(id, keepTvOn = false) {
         const dev = state.devices.find((d) => d.id === id);
         if (!dev || dev.status === 'free') return;
         const now = Date.now();
@@ -1070,6 +1137,7 @@
         dev.segmentStartedAt = null;
         dev.accruedSingleMs = 0;
         dev.accruedMultiMs = 0;
+        dev.tvPower = keepTvOn ? 'on' : 'off';
         persistState();
         renderAll();
 
@@ -1367,9 +1435,19 @@
                     <span class="text-xs font-semibold opacity-90 mt-0.5"><span class="num">${totals.rates.multi}</span> ج / س</span>
                   </button>
                 </div>
-                <button type="button" data-action="preview-customer" data-id="${dev.id}" class="w-full py-2 rounded-xl bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-xs font-bold transition">
-                  معاينة شاشة الزبون (QR)
-                </button>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" data-action="toggle-tv" data-id="${dev.id}" class="py-2 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                    isTvPowerOn(dev)
+                      ? 'bg-emerald-950/50 hover:bg-emerald-900/60 border-emerald-500/40 text-emerald-200'
+                      : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-300'
+                  }">
+                    <span class="w-2 h-2 rounded-full ${isTvPowerOn(dev) ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+                    <span>${isTvPowerOn(dev) ? 'إغلاق الشاشة' : 'تشغيل الشاشة'}</span>
+                  </button>
+                  <button type="button" data-action="preview-customer" data-id="${dev.id}" class="py-2 rounded-xl bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-xs font-bold transition">
+                    معاينة (QR)
+                  </button>
+                </div>
               </article>
             `;
           }
@@ -1424,9 +1502,19 @@
                 </button>
               </div>
 
-              <button type="button" data-action="preview-customer" data-id="${dev.id}" class="w-full py-2 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-xs font-bold transition">
-                شوف الزبون شايف إيه دلوقتي
-              </button>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-action="toggle-tv" data-id="${dev.id}" class="py-2 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                  isTvPowerOn(dev)
+                    ? 'bg-emerald-950/50 hover:bg-emerald-900/60 border-emerald-500/40 text-emerald-200'
+                    : 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/80 text-slate-300'
+                }">
+                  <span class="w-2 h-2 rounded-full ${isTvPowerOn(dev) ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+                  <span>${isTvPowerOn(dev) ? 'إغلاق الشاشة' : 'تشغيل الشاشة'}</span>
+                </button>
+                <button type="button" data-action="preview-customer" data-id="${dev.id}" class="py-2 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-xs font-bold transition">
+                  شاشة الزبون
+                </button>
+              </div>
             </article>
           `;
         }).join('');
@@ -1505,7 +1593,7 @@
               <p class="text-sm font-bold text-slate-700">امسح الكود لمعرفة الوقت والحساب</p>
               <p class="text-xs text-slate-600">فردي <span class="num font-bold">${rates.single}</span> ج/س • مالتي <span class="num font-bold">${rates.multi}</span> ج/س</p>
               <span class="text-[10px] text-slate-400 num break-all">${targetUrl}</span>
-              <span dir="ltr" class="text-[10px] font-extrabold text-slate-500 tracking-widest uppercase pt-1.5 border-t border-slate-200 w-full text-left font-sans">BY AHMED ELHABAL</span>
+              <span dir="ltr" class="text-[10px] font-extrabold text-slate-500 tracking-widest uppercase pt-1.5 border-t border-slate-200 w-full text-left font-sans">BY AHMED ELHABAL • 01285409888</span>
             </div>
           `;
         }).join('');
@@ -1538,7 +1626,7 @@
                   <code dir="ltr" class="text-[11px] bg-white border border-slate-300 text-slate-700 px-2.5 py-1.5 rounded-lg break-all">${statusUrl}</code>
                   <button id="btn-copy-status-url" type="button" data-copy-url="${statusUrl}" class="no-print px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shrink-0">نسخ الرابط</button>
                 </div>
-                <p dir="ltr" class="text-[10px] font-extrabold text-slate-500 tracking-widest uppercase pt-2 border-t border-emerald-200 text-left font-sans">BY AHMED ELHABAL</p>
+                <p dir="ltr" class="text-[10px] font-extrabold text-slate-500 tracking-widest uppercase pt-2 border-t border-emerald-200 text-left font-sans">BY AHMED ELHABAL • 01285409888</p>
               </div>
             </div>
           `;
@@ -1632,7 +1720,7 @@
               ${cardsHtml}
             </div>
 
-            <p dir="ltr" class="text-[10px] font-bold text-slate-400/90 tracking-widest uppercase pt-3 border-t border-slate-800/70 text-left font-sans">BY AHMED ELHABAL</p>
+            <p dir="ltr" class="text-[10px] font-bold text-slate-400/90 tracking-widest uppercase pt-3 border-t border-slate-800/70 text-left font-sans">BY AHMED ELHABAL • 01285409888</p>
           </div>
         `;
       }
@@ -1893,7 +1981,7 @@
                 </div>
               </div>
               <p class="text-xs text-slate-500">اطلب من الأدمن يفتحلك الوقت أول ما تقعد.</p>
-              <p dir="ltr" class="text-[10px] font-bold text-slate-400/90 tracking-widest uppercase pt-2 border-t border-slate-800/70 text-left font-sans">BY AHMED ELHABAL</p>
+              <p dir="ltr" class="text-[10px] font-bold text-slate-400/90 tracking-widest uppercase pt-2 border-t border-slate-800/70 text-left font-sans">BY AHMED ELHABAL • 01285409888</p>
             </div>
             ${buildCustomerFeedbackBox(dev)}
           `;
@@ -1939,7 +2027,7 @@
               </div>
             </div>
             <p class="text-[11px] text-slate-500">شاشة عرض فقط — تتحدث تلقائياً كل ثانية</p>
-            <p dir="ltr" class="text-[10px] font-bold text-slate-400/90 tracking-widest uppercase pt-2 border-t border-slate-800/70 text-left font-sans">BY AHMED ELHABAL</p>
+            <p dir="ltr" class="text-[10px] font-bold text-slate-400/90 tracking-widest uppercase pt-2 border-t border-slate-800/70 text-left font-sans">BY AHMED ELHABAL • 01285409888</p>
           </div>
           ${buildCustomerFeedbackBox(dev)}
         `;
@@ -2267,7 +2355,8 @@
         else if (action === 'pause') togglePauseDevice(id);
         else if (action === 'switch-single') switchMode(id, 'single');
         else if (action === 'switch-multi') switchMode(id, 'multi');
-        else if (action === 'close') closeSession(id);
+        else if (action === 'toggle-tv') toggleTvPower(id);
+        else if (action === 'close') openCloseTvModal(id);
         else if (action === 'preview-customer') {
           ui.role = 'customer';
           ui.qrStrictMode = false;
@@ -2497,6 +2586,25 @@
       document.getElementById('btn-confirm-no').addEventListener('click', () => {
         document.getElementById('confirm-modal').classList.add('hidden');
         confirmCallback = null;
+      });
+
+      document.getElementById('btn-close-tv-off').addEventListener('click', () => {
+        document.getElementById('close-tv-modal').classList.add('hidden');
+        const id = pendingCloseDeviceId;
+        pendingCloseDeviceId = null;
+        if (id != null) closeSession(id, false);
+      });
+
+      document.getElementById('btn-close-tv-keep').addEventListener('click', () => {
+        document.getElementById('close-tv-modal').classList.add('hidden');
+        const id = pendingCloseDeviceId;
+        pendingCloseDeviceId = null;
+        if (id != null) closeSession(id, true);
+      });
+
+      document.getElementById('btn-close-tv-cancel').addEventListener('click', () => {
+        document.getElementById('close-tv-modal').classList.add('hidden');
+        pendingCloseDeviceId = null;
       });
 
       // Login screen handlers (auto-detects Master PIN or ANY custom user PIN!)
