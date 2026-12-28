@@ -30,7 +30,7 @@
       inset: 0;
       z-index: -1;
       background-image:
-        linear-gradient(180deg, rgba(9, 14, 26, 0.72) 0%, rgba(9, 14, 26, 0.80) 100%),
+        linear-gradient(180deg, rgba(9, 14, 26, 0.36) 0%, rgba(9, 14, 26, 0.46) 100%),
         url('./bg.jpg');
       background-size: cover;
       background-position: center;
@@ -44,15 +44,35 @@
       display: inline-block;
     }
     .ps-card {
-      background: linear-gradient(160deg, rgba(19, 28, 49, 0.86) 0%, rgba(15, 23, 42, 0.90) 100%);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: linear-gradient(160deg, rgba(15, 23, 42, 0.46) 0%, rgba(9, 14, 26, 0.56) 100%);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
       transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     }
     .ps-card.ps5-card {
-      background: linear-gradient(160deg, rgba(25, 25, 52, 0.86) 0%, rgba(16, 21, 40, 0.90) 100%);
-      border-color: rgba(139, 92, 246, 0.30);
+      background: linear-gradient(160deg, rgba(38, 22, 72, 0.48) 0%, rgba(15, 23, 42, 0.58) 100%);
+      border-color: rgba(167, 139, 250, 0.38);
+    }
+    /* Make dark Tailwind boxes glassy & transparent so bg.jpg shines clearly everywhere */
+    header {
+      background-color: rgba(9, 14, 26, 0.50) !important;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    .bg-slate-900\/90, .bg-slate-900\/80, .bg-slate-900\/95 {
+      background-color: rgba(15, 23, 42, 0.46) !important;
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      border-color: rgba(255, 255, 255, 0.15) !important;
+    }
+    .bg-slate-950\/80, .bg-slate-950\/75, .bg-slate-950\/70, .bg-slate-950\/60 {
+      background-color: rgba(2, 6, 23, 0.40) !important;
+    }
+    .bg-slate-900\/90 h1, .bg-slate-900\/90 h2, .bg-slate-900\/90 h3,
+    .ps-card h2, .ps-card h3 {
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
     }
     .ps-card.running {
       border-color: rgba(16, 185, 129, 0.5);
