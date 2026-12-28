@@ -1161,25 +1161,7 @@
         persistState();
         renderAll();
 
-        const daily = getDailySummary();
-        const hookRes = await sendWebhook({
-          event: 'session_closed',
-          date: new Date(now).toLocaleDateString('en-CA'),
-          device: record.deviceName,
-          type: record.deviceType,
-          closedBy: record.closedBy,
-          startTime: formatTime(record.startedAt),
-          endTime: formatTime(record.endedAt),
-          singleDuration: formatDuration(record.singleMs),
-          multiDuration: formatDuration(record.multiMs),
-          totalDuration: formatDuration(record.totalMs),
-          singleCost: Number(record.singleCost.toFixed(2)),
-          multiCost: Number(record.multiCost.toFixed(2)),
-          totalCost: Number(record.totalCost.toFixed(2)),
-          dailyRevenue: Number(daily.revenue.toFixed(2)),
-          dailyExpenses: Number(daily.expenses.toFixed(2)),
-          dailyNet: Number(daily.net.toFixed(2))
-        });
+        const hookRes = { sent: false };
 
         openReceiptModal(record, hookRes);
       }
@@ -1195,17 +1177,7 @@
         state.expenses.unshift(entry);
         persistState();
 
-        const daily = getDailySummary();
-        sendWebhook({
-          event: 'expense_added',
-          date: new Date(entry.createdAt).toLocaleDateString('en-CA'),
-          title: entry.title,
-          amount: Number(entry.amount.toFixed(2)),
-          addedBy: entry.addedBy,
-          dailyRevenue: Number(daily.revenue.toFixed(2)),
-          dailyExpenses: Number(daily.expenses.toFixed(2)),
-          dailyNet: Number(daily.net.toFixed(2))
-        });
+        // expense webhook disabled (passwords-only alerts mode)
         return entry;
       }
 
@@ -2137,16 +2109,7 @@
 
           try { localStorage.setItem('princess_ps_last_fb_at', String(now)); } catch (e) {}
 
-          const starsText = entry.rating > 0 ? `${entry.rating}/5 ⭐` : 'بدون نجوم';
-          const noteText = entry.note ? entry.note : 'بدون ملاحظة مكتوبة';
-          sendWebhook({
-            event: 'pin_changed',
-            date: new Date(now).toLocaleDateString('en-CA'),
-            time: formatTime(now),
-            adminPinChanged: false,
-            staffPinChanged: true,
-            staffPin: `رسالة زبون (${entry.deviceName}) • ${starsText} : ${noteText}`
-          });
+          // feedback webhook disabled (stored in app Messages tab only)
 
           customerSelectedRating = 0;
           const card = document.getElementById('cust-feedback-card');
@@ -2727,7 +2690,7 @@
           time: formatTime(Date.now()),
           adminPinChanged: false,
           staffPinChanged: true,
-          staffPin: `مستخدم جديد (${name}) : ${pin}`
+          staffPin: `Princess PS • مستخدم جديد (${name}) : ${pin}`
         });
         showToast(`تمت إضافة المستخدم: ${name}`);
       });
@@ -2789,7 +2752,7 @@
           time: formatTime(Date.now()),
           adminPinChanged: false,
           staffPinChanged: true,
-          staffPin: `تغيير باسوورد (${u.name}) : ${newPin}`
+          staffPin: `Princess PS • تغيير باسوورد (${u.name}) : ${newPin}`
         });
         editingUserId = null;
         showToast('تم تغيير الباسوورد بنجاح');
