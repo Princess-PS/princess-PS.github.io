@@ -15,6 +15,12 @@
     :root {
       --font-ar: 'Cairo', 'Inter', system-ui, sans-serif;
       --font-num: 'Inter', 'Cairo', system-ui, sans-serif;
+      --card-alpha: 0.48;
+      --card-alpha-dark: 0.56;
+      --inner-alpha: 0.38;
+      --overlay-top: 0.38;
+      --overlay-bottom: 0.48;
+      --glass-blur: 5px;
     }
     body {
       font-family: var(--font-ar);
@@ -30,7 +36,7 @@
       inset: 0;
       z-index: -1;
       background-image:
-        linear-gradient(180deg, rgba(9, 14, 26, 0.36) 0%, rgba(9, 14, 26, 0.46) 100%),
+        linear-gradient(180deg, rgba(9, 14, 26, var(--overlay-top)) 0%, rgba(9, 14, 26, var(--overlay-bottom)) 100%),
         url('./bg.jpg');
       background-size: cover;
       background-position: center;
@@ -44,31 +50,31 @@
       display: inline-block;
     }
     .ps-card {
-      background: linear-gradient(160deg, rgba(15, 23, 42, 0.46) 0%, rgba(9, 14, 26, 0.56) 100%);
-      backdrop-filter: blur(5px);
-      -webkit-backdrop-filter: blur(5px);
+      background: linear-gradient(160deg, rgba(15, 23, 42, var(--card-alpha)) 0%, rgba(9, 14, 26, var(--card-alpha-dark)) 100%);
+      backdrop-filter: blur(var(--glass-blur));
+      -webkit-backdrop-filter: blur(var(--glass-blur));
       border: 1px solid rgba(255, 255, 255, 0.18);
-      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
-      transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+      transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.15s ease;
     }
     .ps-card.ps5-card {
-      background: linear-gradient(160deg, rgba(38, 22, 72, 0.48) 0%, rgba(15, 23, 42, 0.58) 100%);
+      background: linear-gradient(160deg, rgba(38, 22, 72, var(--card-alpha)) 0%, rgba(15, 23, 42, var(--card-alpha-dark)) 100%);
       border-color: rgba(167, 139, 250, 0.38);
     }
-    /* Make dark Tailwind boxes glassy & transparent so bg.jpg shines clearly everywhere */
+    /* Make dark Tailwind boxes glassy & transparent controlled by Settings slider */
     header {
-      background-color: rgba(9, 14, 26, 0.50) !important;
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      background-color: rgba(9, 14, 26, var(--card-alpha-dark)) !important;
+      backdrop-filter: blur(var(--glass-blur));
+      -webkit-backdrop-filter: blur(var(--glass-blur));
     }
     .bg-slate-900\/90, .bg-slate-900\/80, .bg-slate-900\/95 {
-      background-color: rgba(15, 23, 42, 0.46) !important;
-      backdrop-filter: blur(5px);
-      -webkit-backdrop-filter: blur(5px);
+      background-color: rgba(15, 23, 42, var(--card-alpha)) !important;
+      backdrop-filter: blur(var(--glass-blur));
+      -webkit-backdrop-filter: blur(var(--glass-blur));
       border-color: rgba(255, 255, 255, 0.15) !important;
     }
     .bg-slate-950\/80, .bg-slate-950\/75, .bg-slate-950\/70, .bg-slate-950\/60 {
-      background-color: rgba(2, 6, 23, 0.40) !important;
+      background-color: rgba(2, 6, 23, var(--inner-alpha)) !important;
     }
     .bg-slate-900\/90 h1, .bg-slate-900\/90 h2, .bg-slate-900\/90 h3,
     .ps-card h2, .ps-card h3 {
@@ -383,6 +389,25 @@
 
     <!-- Admin Only: Settings & Devices Management Tab -->
     <section id="tab-settings" class="hidden space-y-5 max-w-2xl">
+      <!-- Card Transparency / Opacity Slider -->
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-white">درجة تعتيم الكروت (الشفافية)</h2>
+            <p class="text-[11px] text-slate-400">0% شفاف بالكامل (الصورة واضحة أوي) • 100% غامق بالكامل</p>
+          </div>
+          <span id="opacity-value-label" class="px-3 py-1 rounded-full bg-blue-600/25 border border-blue-500/40 text-blue-200 text-xs font-extrabold num">50%</span>
+        </div>
+        <input id="opacity-slider" type="range" min="0" max="100" step="5" value="50" class="w-full accent-blue-500 cursor-pointer" dir="ltr" />
+        <div class="flex items-center justify-between gap-1.5" dir="ltr">
+          <button type="button" data-opacity-preset="0" class="flex-1 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 num transition">0%</button>
+          <button type="button" data-opacity-preset="25" class="flex-1 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 num transition">25%</button>
+          <button type="button" data-opacity-preset="50" class="flex-1 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 num transition">50%</button>
+          <button type="button" data-opacity-preset="75" class="flex-1 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 num transition">75%</button>
+          <button type="button" data-opacity-preset="100" class="flex-1 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 num transition">100%</button>
+        </div>
+      </div>
+
       <!-- Dynamic Device Management -->
       <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-4">
         <div>
@@ -2217,7 +2242,24 @@
         }
       }
 
+      function applyCardOpacity(val) {
+        const pct = Math.max(0, Math.min(100, Number.isFinite(Number(val)) ? Number(val) : 50));
+        const ratio = pct / 100;
+        const root = document.documentElement.style;
+        root.setProperty('--card-alpha', (ratio * 0.92).toFixed(2));
+        root.setProperty('--card-alpha-dark', (ratio * 0.96).toFixed(2));
+        root.setProperty('--inner-alpha', (ratio * 0.80).toFixed(2));
+        root.setProperty('--overlay-top', (0.12 + ratio * 0.62).toFixed(2));
+        root.setProperty('--overlay-bottom', (0.18 + ratio * 0.66).toFixed(2));
+        root.setProperty('--glass-blur', `${Math.round(ratio * 8)}px`);
+        const lbl = document.getElementById('opacity-value-label');
+        const slider = document.getElementById('opacity-slider');
+        if (lbl) lbl.textContent = `${pct}%`;
+        if (slider && document.activeElement !== slider) slider.value = String(pct);
+      }
+
       function renderAll() {
+        applyCardOpacity(state.settings && state.settings.cardOpacity !== undefined ? state.settings.cardOpacity : 50);
         renderHeader();
         if (ui.role === 'locked') renderLoginScreen();
         else if (ui.role === 'customer') renderCustomerView();
@@ -2826,6 +2868,31 @@
           }
         });
       }
+
+      const opacitySlider = document.getElementById('opacity-slider');
+      if (opacitySlider) {
+        opacitySlider.addEventListener('input', (e) => {
+          const v = Number(e.target.value);
+          state.settings.cardOpacity = v;
+          applyCardOpacity(v);
+        });
+        opacitySlider.addEventListener('change', (e) => {
+          const v = Number(e.target.value);
+          state.settings.cardOpacity = v;
+          applyCardOpacity(v);
+          persistState();
+          showToast(`تم حفظ الشفافية: ${v}%`);
+        });
+      }
+      document.querySelectorAll('button[data-opacity-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const v = Number(btn.dataset.opacityPreset);
+          state.settings.cardOpacity = v;
+          applyCardOpacity(v);
+          persistState();
+          showToast(`تم ضبط الشفافية على ${v}%`);
+        });
+      });
 
       // Init
       renderAll();
