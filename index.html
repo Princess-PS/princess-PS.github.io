@@ -137,9 +137,25 @@
         color: #ffffff !important;
       }
     }
+    #user-watermark {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      pointer-events: none;
+      overflow: hidden;
+      display: none;
+      user-select: none;
+      -webkit-user-select: none;
+      background-repeat: repeat;
+    }
+    @media print {
+      #user-watermark { display: none !important; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
+
+  <div id="user-watermark" class="no-print" aria-hidden="true"></div>
 
   <!-- Top Header -->
   <header class="no-print sticky top-0 z-30 bg-[#090e1a]/90 backdrop-blur border-b border-slate-800/80">
@@ -337,7 +353,7 @@
       <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
         <div class="flex items-center justify-between flex-wrap gap-1">
           <h2 class="text-sm sm:text-base font-extrabold text-white">المصاريف / الخسائر اليوم</h2>
-          <span class="text-[11px] text-slate-400">كل ما يضيفه المالك أو الموظف يظهر هنا</span>
+          <span class="text-[11px] text-slate-400">كل ما يضيفه Master أو الموظف يظهر هنا</span>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           <input id="expense-title" type="text" class="sm:col-span-6 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" placeholder="وصف المصروف أو الخسارة" />
@@ -462,11 +478,23 @@
         <div id="users-list" class="space-y-2"></div>
       </div>
 
+      <!-- Recent User Logins (last 10, deduplicated per user) -->
+      <div class="rounded-2xl bg-slate-900/90 border border-blue-500/25 p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-white">سجل آخر دخول للمستخدمين</h2>
+            <p class="text-[11px] text-slate-400">يعرض آخر 10 مستخدمين دخلوا — ولو نفس المستخدم دخل تاني بيتحدّث وقته بس</p>
+          </div>
+          <span id="recent-logins-count" class="px-2.5 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/35 text-blue-200 text-xs font-bold num">0</span>
+        </div>
+        <div id="recent-logins-list" class="space-y-1.5"></div>
+      </div>
+
       <!-- Rates, PINs & Webhook -->
       <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-5">
         <div>
           <h2 class="text-lg font-extrabold text-white mb-1">إعدادات الأسعار والصلاحيات</h2>
-          <p class="text-xs text-slate-400">تقدر تعدل أسعار PS4 وPS5 وباسوورد المالك وباسوورد الموظف بشكل منفصل.</p>
+          <p class="text-xs text-slate-400">تقدر تعدل أسعار PS4 وPS5 وباسوورد Master من هنا.</p>
         </div>
 
         <div class="rounded-xl bg-blue-950/20 border border-blue-500/25 p-4 space-y-3">
@@ -497,14 +525,10 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="space-y-1.5">
-            <label for="pin-input" class="block text-xs font-bold text-blue-300">باسوورد المالك (PIN)</label>
+            <label for="pin-input" class="block text-xs font-bold text-blue-300">باسوورد Master (PIN)</label>
             <input id="pin-input" type="text" maxlength="8" dir="ltr" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white num focus:outline-none focus:border-blue-500" placeholder="1234" />
-          </div>
-          <div class="space-y-1.5">
-            <label for="staff-pin-input" class="block text-xs font-bold text-amber-300">باسوورد الموظف (PIN)</label>
-            <input id="staff-pin-input" type="text" maxlength="8" dir="ltr" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white num focus:outline-none focus:border-amber-500" placeholder="0000" />
           </div>
           <div class="space-y-1.5">
             <label for="rounding-select" class="block text-xs font-bold text-slate-300">تقريب الحساب</label>
@@ -527,7 +551,7 @@
           <button id="btn-save-settings" type="button" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition">
             حفظ الإعدادات
           </button>
-          <span class="text-xs text-slate-400">الافتراضي: المالك <span class="num text-white font-bold">1234</span> • الموظف <span class="num text-amber-300 font-bold">0000</span></span>
+          <span class="text-xs text-slate-400">الافتراضي: Master <span class="num text-white font-bold">1234</span></span>
         </div>
       </div>
     </section>
@@ -604,7 +628,7 @@
       <div id="role-choice-step" class="space-y-2.5">
         <button type="button" data-choose-role="admin" class="w-full p-3.5 rounded-xl bg-blue-600/15 hover:bg-blue-600/25 border border-blue-500/40 text-right flex items-center justify-between transition">
           <div>
-            <p class="text-sm font-extrabold text-blue-200">المالك / الأدمن</p>
+            <p class="text-sm font-extrabold text-blue-200">Master / الأدمن</p>
             <p class="text-[11px] text-slate-400">كل الصلاحيات والإحصائيات والأجهزة والإعدادات</p>
           </div>
           <span class="w-2.5 h-2.5 rounded-full bg-blue-400 shrink-0"></span>
@@ -633,7 +657,7 @@
 
       <div id="role-pin-step" class="hidden space-y-3">
         <div class="text-center space-y-1">
-          <p id="pin-target-title" class="text-sm font-extrabold text-white">دخول المالك</p>
+          <p id="pin-target-title" class="text-sm font-extrabold text-white">دخول Master</p>
           <p id="pin-target-hint" class="text-xs text-slate-400">اكتب الرقم السري</p>
         </div>
         <input id="pin-verify-input" type="password" inputmode="numeric" maxlength="8" dir="ltr" placeholder="••••" class="w-full text-center tracking-widest text-xl font-bold num rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-white focus:outline-none focus:border-blue-500" />
@@ -715,6 +739,21 @@
           إلغاء
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Transfer Session Modal -->
+  <div id="transfer-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-slate-900 border border-cyan-500/40 p-5 space-y-4 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-base font-extrabold text-white" id="transfer-modal-title">نقل الجلسة</h3>
+          <p class="text-xs text-slate-400 mt-0.5" id="transfer-modal-sub">اختر الجهاز الفاضي اللي هتنقل عليه الوقت</p>
+        </div>
+        <button id="btn-transfer-close" type="button" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+      </div>
+      <div id="transfer-targets-list" class="space-y-2 max-h-64 overflow-y-auto"></div>
+      <button id="btn-transfer-cancel" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition">إلغاء</button>
     </div>
   </div>
 
@@ -806,7 +845,7 @@
           ps5Multi: 80,
           rounding: 'exact',
           pin: '1234',
-          staffPin: '0000',
+          staffPin: '',
           baseUrl: '',
           webhookUrl: DEFAULT_WEBHOOK_URL
         },
@@ -815,6 +854,7 @@
         expenses: [],
         archives: [],
         feedback: [],
+        recentLogins: [],
         users: [
           {
             id: 'user-default-staff',
@@ -900,6 +940,7 @@
             expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
             archives: Array.isArray(parsed.archives) ? parsed.archives : [],
             feedback: Array.isArray(parsed.feedback) ? parsed.feedback : [],
+            recentLogins: Array.isArray(parsed.recentLogins) ? parsed.recentLogins : [],
             users: Array.isArray(parsed.users) ? parsed.users : clone(defaultSharedData.users)
           };
         } catch (e) {
@@ -957,6 +998,7 @@
                     expenses: Array.isArray(data.expenses) ? data.expenses : [],
                     archives: Array.isArray(data.archives) ? data.archives : [],
                     feedback: Array.isArray(data.feedback) ? data.feedback : [],
+                    recentLogins: Array.isArray(data.recentLogins) ? data.recentLogins : [],
                     users: Array.isArray(data.users) ? data.users : clone(defaultSharedData.users)
                   };
                   saveLocalBackup();
@@ -1070,9 +1112,10 @@
         const totalMs = singleMs + multiMs;
         const singleCost = (singleMs / 3600000) * rates.single;
         const multiCost = (multiMs / 3600000) * rates.multi;
-        const rawTotal = singleCost + multiCost;
+        const carriedCost = Number(dev.carriedCost || 0);
+        const rawTotal = singleCost + multiCost + carriedCost;
         const totalCost = applyRounding(rawTotal);
-        return { rates, singleMs, multiMs, totalMs, singleCost, multiCost, rawTotal, totalCost };
+        return { rates, singleMs, multiMs, totalMs, singleCost, multiCost, carriedCost, rawTotal, totalCost };
       }
 
       function getDailySummary() {
@@ -1133,8 +1176,11 @@
         dev.segmentStartedAt = now;
         dev.accruedSingleMs = 0;
         dev.accruedMultiMs = 0;
+        dev.carriedCost = 0;
+        dev.carriedFrom = null;
         dev.tvPower = 'on';
         dev.reservation = null;
+        dev.openedBy = getCurrentActorName();
         persistState();
         renderAll();
         showToast(`بدأ وقت ${dev.label} - ${dev.name} (${mode === 'single' ? 'فردي' : 'مالتي'})`);
@@ -1195,6 +1241,112 @@
         showToast(nextOn ? `تم إرسال أمر تشغيل شاشة ${dev.name}` : `تم إرسال أمر إغلاق شاشة ${dev.name}`);
       }
 
+      let pendingTransferSourceId = null;
+
+      function closeTransferModal() {
+        pendingTransferSourceId = null;
+        document.getElementById('transfer-modal').classList.add('hidden');
+      }
+
+      function transferSession(fromId, toId, forceReserved = false) {
+        const srcDev = state.devices.find((d) => d.id === fromId);
+        const dstDev = state.devices.find((d) => d.id === toId);
+        if (!srcDev || !dstDev || srcDev.status === 'free' || dstDev.status !== 'free') return;
+
+        const activeRes = getActiveReservation(dstDev);
+        if (activeRes && !forceReserved) {
+          const minsLeft = Math.max(1, Math.ceil((activeRes.expiresAt - Date.now()) / 60000));
+          openConfirm(
+            'تنبيه: الجهاز محجوز!',
+            `${dstDev.name} محجوز باسم (${activeRes.name} • ${activeRes.phone}) وباقي على الحجز ${minsLeft} دقيقة. متأكد إنك عايز تنقل الجلسة عليه؟`,
+            () => transferSession(fromId, toId, true)
+          );
+          return;
+        }
+
+        const now = Date.now();
+        commitRunningSegment(srcDev, now);
+        const wasRunning = srcDev.status === 'running';
+        const sameType = srcDev.type === dstDev.type;
+        const fromChain = srcDev.carriedFrom ? `${srcDev.carriedFrom} ← ${srcDev.name}` : srcDev.name;
+
+        dstDev.status = srcDev.status;
+        dstDev.mode = srcDev.mode;
+        dstDev.startedAt = srcDev.startedAt;
+        dstDev.openedBy = srcDev.openedBy || getCurrentActorName();
+        dstDev.segmentStartedAt = wasRunning ? now : null;
+        dstDev.reservation = null;
+        dstDev.tvPower = 'on';
+
+        if (sameType) {
+          dstDev.accruedSingleMs = srcDev.accruedSingleMs || 0;
+          dstDev.accruedMultiMs = srcDev.accruedMultiMs || 0;
+          dstDev.carriedCost = Number(srcDev.carriedCost || 0);
+          dstDev.carriedFrom = fromChain;
+        } else {
+          const srcTotals = getDeviceTotals(srcDev, now);
+          dstDev.accruedSingleMs = 0;
+          dstDev.accruedMultiMs = 0;
+          dstDev.carriedCost = srcTotals.rawTotal;
+          dstDev.carriedFrom = fromChain;
+        }
+
+        // Reset source device
+        srcDev.status = 'free';
+        srcDev.startedAt = null;
+        srcDev.segmentStartedAt = null;
+        srcDev.accruedSingleMs = 0;
+        srcDev.accruedMultiMs = 0;
+        srcDev.carriedCost = 0;
+        srcDev.carriedFrom = null;
+        srcDev.openedBy = null;
+        srcDev.tvPower = 'off';
+
+        closeTransferModal();
+        persistState();
+        renderAll();
+        showToast(
+          sameType
+            ? `تم نقل الجلسة من ${srcDev.name} إلى ${dstDev.name}`
+            : `تم نقل الجلسة من ${srcDev.name} (${srcDev.label}) إلى ${dstDev.name} (${dstDev.label}) وحساب الوقت الجديد بسعر ${dstDev.label}`
+        );
+      }
+
+      function openTransferModal(id) {
+        const srcDev = state.devices.find((d) => d.id === id);
+        if (!srcDev || srcDev.status === 'free') return;
+        pendingTransferSourceId = id;
+        const totals = getDeviceTotals(srcDev, Date.now());
+        document.getElementById('transfer-modal-title').textContent = `نقل جلسة ${srcDev.name} (${srcDev.label})`;
+        document.getElementById('transfer-modal-sub').textContent = `الحساب الحالي: ${totals.totalCost.toFixed(2)} ج • اختر الجهاز الفاضي`;
+
+        const freeDevices = state.devices.filter((d) => d.id !== id && d.status === 'free');
+        const listEl = document.getElementById('transfer-targets-list');
+        if (freeDevices.length === 0) {
+          listEl.innerHTML = `<div class="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-5 text-center text-xs text-slate-400">مفيش أجهزة فاضية حالياً لنقل الجلسة.</div>`;
+        } else {
+          listEl.innerHTML = freeDevices.map((d) => {
+            const isPs5 = d.type === 'ps5';
+            const diffType = d.type !== srcDev.type;
+            const res = getActiveReservation(d);
+            return `
+              <button type="button" data-transfer-to="${d.id}" class="w-full rounded-xl bg-slate-950/80 hover:bg-slate-800/90 border ${res ? 'border-amber-500/50' : 'border-slate-700/80 hover:border-cyan-500/60'} px-3.5 py-3 flex items-center justify-between gap-2 text-right transition">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-extrabold text-white text-sm">${escapeHtml(d.name)}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${isPs5 ? 'bg-violet-500/20 text-violet-200 border border-violet-500/40' : 'bg-blue-500/20 text-blue-200 border border-blue-500/40'} num">${d.label}</span>
+                    ${res ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">محجوز</span>` : ''}
+                  </div>
+                  ${diffType ? `<p class="text-[11px] text-cyan-300 mt-0.5">هيتحفظ الحساب السابق ويتحسب الجديد بسعر ${d.label}</p>` : `<p class="text-[11px] text-slate-400 mt-0.5">نفس الفئة — هيكمل العد مباشرة</p>`}
+                </div>
+                <span class="text-xs font-bold text-cyan-300 shrink-0">نقل ←</span>
+              </button>
+            `;
+          }).join('');
+        }
+        document.getElementById('transfer-modal').classList.remove('hidden');
+      }
+
       let pendingCloseDeviceId = null;
 
       function openCloseTvModal(id) {
@@ -1217,6 +1369,7 @@
           deviceId: dev.id,
           deviceType: dev.label,
           deviceName: `${dev.label} • ${dev.name}`,
+          openedBy: dev.openedBy || '—',
           closedBy: getCurrentActorName(),
           startedAt: dev.startedAt,
           endedAt: now,
@@ -1225,6 +1378,8 @@
           totalMs: totals.totalMs,
           singleCost: totals.singleCost,
           multiCost: totals.multiCost,
+          carriedCost: totals.carriedCost || 0,
+          carriedFrom: dev.carriedFrom || '',
           totalCost: totals.totalCost
         };
 
@@ -1234,6 +1389,9 @@
         dev.segmentStartedAt = null;
         dev.accruedSingleMs = 0;
         dev.accruedMultiMs = 0;
+        dev.carriedCost = 0;
+        dev.carriedFrom = null;
+        dev.openedBy = null;
         dev.tvPower = keepTvOn ? 'on' : 'off';
         persistState();
         renderAll();
@@ -1260,7 +1418,7 @@
 
       function openReceiptModal(record, hookRes) {
         document.getElementById('receipt-title').textContent = `فاتورة ${record.deviceName}`;
-        document.getElementById('receipt-times').textContent = `من ${formatTime(record.startedAt)} إلى ${formatTime(record.endedAt)} • بواسطة: ${record.closedBy}`;
+        document.getElementById('receipt-times').textContent = `من ${formatTime(record.startedAt)} إلى ${formatTime(record.endedAt)} • فتح: ${record.openedBy || '—'} • قفل: ${record.closedBy || '—'}`;
         const body = document.getElementById('receipt-body');
         const rows = [];
         if (record.singleMs > 0) {
@@ -1276,6 +1434,14 @@
             <div class="flex items-center justify-between text-slate-300">
               <span>مالتي (${formatDuration(record.multiMs)})</span>
               <span class="num font-bold text-white">${record.multiCost.toFixed(2)} ج.م</span>
+            </div>
+          `);
+        }
+        if (record.carriedCost && record.carriedCost > 0) {
+          rows.push(`
+            <div class="flex items-center justify-between text-cyan-300">
+              <span>منقول${record.carriedFrom ? ` (${escapeHtml(record.carriedFrom)})` : ''}</span>
+              <span class="num font-bold text-cyan-200">${Number(record.carriedCost).toFixed(2)} ج.م</span>
             </div>
           `);
         }
@@ -1321,7 +1487,7 @@
       }
 
       function getCurrentActorName() {
-        if (ui.role === 'admin') return 'المالك';
+        if (ui.role === 'admin') return 'Master';
         if (ui.role === 'user' && ui.currentUser && ui.currentUser.name) return ui.currentUser.name;
         return 'موظف';
       }
@@ -1366,7 +1532,7 @@
 
         if (ui.role === 'admin') {
           banner.className = 'no-print rounded-xl border border-blue-500/20 bg-blue-950/25 px-4 py-2 text-xs sm:text-sm text-blue-100 flex items-center gap-2';
-          bannerText.innerHTML = 'أهلاً <strong>المالك</strong> 👋';
+          bannerText.innerHTML = 'أهلاً <strong>Master</strong> 👋';
         } else if (ui.role === 'user') {
           const uname = getCurrentActorName();
           banner.className = 'no-print rounded-xl border border-amber-500/25 bg-amber-950/20 px-4 py-2 text-xs sm:text-sm text-amber-100 flex items-center gap-2';
@@ -1546,7 +1712,7 @@
                     <h3 class="text-xl font-extrabold text-white">${dev.name}</h3>
                     ${typeBadge}
                   </div>
-                  <p class="text-xs text-slate-400 mt-0.5">بدأ الساعة <span class="text-slate-200 font-semibold">${formatTime(dev.startedAt)}</span> • ${modeHint}</p>
+                  <p class="text-xs text-slate-400 mt-0.5">بدأ الساعة <span class="text-slate-200 font-semibold">${formatTime(dev.startedAt)}</span> • ${modeHint}${dev.openedBy ? ` • فتحه: <span class="text-slate-200 font-semibold">${escapeHtml(dev.openedBy)}</span>` : ''}${dev.carriedFrom ? ` • <span class="text-cyan-300 font-semibold">منقول من ${escapeHtml(dev.carriedFrom)}</span>` : ''}</p>
                 </div>
                 ${badge}
               </div>
@@ -1584,16 +1750,19 @@
                 </button>
               </div>
 
-              <div class="grid grid-cols-2 gap-2">
-                <button type="button" data-action="toggle-tv" data-id="${dev.id}" class="py-2 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" data-action="toggle-tv" data-id="${dev.id}" class="py-2 px-1 rounded-xl border text-[11px] font-bold transition flex items-center justify-center gap-1 ${
                   isTvPowerOn(dev)
                     ? 'bg-emerald-950/50 hover:bg-emerald-900/60 border-emerald-500/40 text-emerald-200'
                     : 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/80 text-slate-300'
                 }">
-                  <span class="w-2 h-2 rounded-full ${isTvPowerOn(dev) ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0 ${isTvPowerOn(dev) ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
                   <span>${isTvPowerOn(dev) ? 'إغلاق الشاشة' : 'تشغيل الشاشة'}</span>
                 </button>
-                <button type="button" data-action="preview-customer" data-id="${dev.id}" class="py-2 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-xs font-bold transition">
+                <button type="button" data-action="transfer" data-id="${dev.id}" class="py-2 px-1 rounded-xl bg-cyan-950/55 hover:bg-cyan-900/60 border border-cyan-500/40 text-cyan-200 text-[11px] font-bold transition">
+                  نقل الجلسة
+                </button>
+                <button type="button" data-action="preview-customer" data-id="${dev.id}" class="py-2 px-1 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-[11px] font-bold transition">
                   شاشة الزبون
                 </button>
               </div>
@@ -1627,7 +1796,7 @@
           const isPs5 = r.deviceType === 'PS5';
           return `
             <tr class="hover:bg-slate-800/40">
-              <td class="px-4 py-3 font-bold whitespace-nowrap ${isPs5 ? 'text-violet-300' : 'text-blue-300'}">${r.deviceName}</td>
+              <td class="px-4 py-3 whitespace-nowrap"><div class="font-bold ${isPs5 ? 'text-violet-300' : 'text-blue-300'}">${escapeHtml(r.deviceName)}</div><div class="text-[11px] font-medium text-slate-400 mt-0.5">فتح: <span class="text-slate-200">${escapeHtml(r.openedBy || '—')}</span> • قفل: <span class="text-slate-200">${escapeHtml(r.closedBy || '—')}</span></div></td>
               <td class="px-4 py-3 text-slate-300 whitespace-nowrap">${formatTime(r.startedAt)}</td>
               <td class="px-4 py-3 text-slate-300 whitespace-nowrap">${formatTime(r.endedAt)}</td>
               <td class="px-4 py-3 text-slate-200 whitespace-nowrap"><span class="num">${formatDuration(r.totalMs)}</span></td>
@@ -1973,7 +2142,6 @@
         document.getElementById('rate-ps5-multi').value = state.settings.ps5Multi;
         document.getElementById('rounding-select').value = state.settings.rounding;
         document.getElementById('pin-input').value = state.settings.pin;
-        document.getElementById('staff-pin-input').value = state.settings.staffPin;
         document.getElementById('webhook-url-input').value = state.settings.webhookUrl || DEFAULT_WEBHOOK_URL;
 
         const list = document.getElementById('manage-devices-list');
@@ -2009,12 +2177,53 @@
         viewFeedback: 'الرسائل والتقييمات'
       };
 
+      function recordUserLogin(userId, userName) {
+        if (!Array.isArray(state.recentLogins)) state.recentLogins = [];
+        const uid = String(userId || userName || '');
+        state.recentLogins = state.recentLogins.filter((x) => String(x.id || x.name || '') !== uid && x.name !== userName);
+        state.recentLogins.unshift({
+          id: uid,
+          name: String(userName || 'مستخدم'),
+          loginAt: Date.now()
+        });
+        if (state.recentLogins.length > 10) {
+          state.recentLogins = state.recentLogins.slice(0, 10);
+        }
+        persistState();
+      }
+
+      function renderRecentLogins() {
+        const host = document.getElementById('recent-logins-list');
+        const countEl = document.getElementById('recent-logins-count');
+        if (!host) return;
+        const items = Array.isArray(state.recentLogins) ? state.recentLogins.slice(0, 10) : [];
+        if (countEl) countEl.textContent = String(items.length);
+        if (items.length === 0) {
+          host.innerHTML = `<p class="text-xs text-slate-500 py-1">لسه مفيش عمليات دخول متسجلة.</p>`;
+          return;
+        }
+        host.innerHTML = items.map((entry, idx) => {
+          const dStr = new Date(entry.loginAt).toLocaleDateString('ar-EG');
+          const tStr = formatTime(entry.loginAt);
+          return `
+            <div class="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2 text-xs sm:text-sm">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-5 h-5 rounded-full bg-blue-600/20 border border-blue-500/35 text-blue-200 text-[10px] font-extrabold flex items-center justify-center shrink-0 num">${idx + 1}</span>
+                <span class="font-extrabold text-white truncate">${escapeHtml(entry.name)}</span>
+              </div>
+              <span class="text-[11px] text-slate-400 shrink-0">${dStr} • ${tStr}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
       function renderUsersList() {
+        renderRecentLogins();
         const host = document.getElementById('users-list');
         if (!host) return;
         const users = Array.isArray(state.users) ? state.users : [];
         if (users.length === 0) {
-          host.innerHTML = `<p class="text-xs text-slate-500">لا يوجد مستخدمين مضافين حالياً (المالك فقط).</p>`;
+          host.innerHTML = `<p class="text-xs text-slate-500">لا يوجد مستخدمين مضافين حالياً (Master فقط).</p>`;
           return;
         }
         host.innerHTML = users.map((u) => {
@@ -2321,8 +2530,8 @@
           title.textContent = 'دخول الموظف / الكاشير';
           sub.textContent = 'اكتب باسوورد الموظف لفتح شاشة الأجهزة والمصاريف';
         } else if (ui.loginTarget === 'admin') {
-          title.textContent = 'دخول المالك / الأدمن';
-          sub.textContent = 'اكتب باسوورد المالك لفتح لوحة التحكم الكاملة';
+          title.textContent = 'دخول Master / الأدمن';
+          sub.textContent = 'اكتب باسوورد Master لفتح لوحة التحكم الكاملة';
         } else {
           title.textContent = 'Princess PS';
           sub.textContent = 'اكتب الباسوورد للدخول (مالك أو موظف)';
@@ -2345,8 +2554,38 @@
         if (slider && document.activeElement !== slider) slider.value = String(pct);
       }
 
+      let lastWatermarkKey = '';
+      function renderWatermark() {
+        const el = document.getElementById('user-watermark');
+        if (!el) return;
+        const show = ui.role !== 'locked' && ui.role !== 'customer' && ui.role !== 'status';
+        if (!show) {
+          el.style.display = 'none';
+          lastWatermarkKey = '';
+          return;
+        }
+        const actor = String(getCurrentActorName() || '').trim();
+        if (!actor) {
+          el.style.display = 'none';
+          lastWatermarkKey = '';
+          return;
+        }
+        if (lastWatermarkKey !== actor) {
+          lastWatermarkKey = actor;
+          const safeText = actor
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+          const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="150"><text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" fill="rgba(255,255,255,0.06)" font-family="Cairo, system-ui, sans-serif" font-size="16" font-weight="700" transform="rotate(-24 120 75)">${safeText}</text></svg>`;
+          el.style.backgroundImage = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
+        }
+        el.style.display = 'block';
+      }
+
       function renderAll() {
         applyCardOpacity(state.settings && state.settings.cardOpacity !== undefined ? state.settings.cardOpacity : 50);
+        renderWatermark();
         renderHeader();
         if (ui.role === 'locked') renderLoginScreen();
         else if (ui.role === 'customer') renderCustomerView();
@@ -2406,8 +2645,8 @@
         document.getElementById('role-pin-step').classList.remove('hidden');
         document.getElementById('pin-error').classList.add('hidden');
         document.getElementById('pin-verify-input').value = '';
-        document.getElementById('pin-target-title').textContent = chosen === 'admin' ? 'دخول المالك / الأدمن' : 'دخول الموظف / الكاشير';
-        document.getElementById('pin-target-hint').textContent = chosen === 'admin' ? 'اكتب باسوورد المالك' : 'اكتب باسوورد الموظف';
+        document.getElementById('pin-target-title').textContent = chosen === 'admin' ? 'دخول Master / الأدمن' : 'دخول الموظف / الكاشير';
+        document.getElementById('pin-target-hint').textContent = chosen === 'admin' ? 'اكتب باسوورد Master' : 'اكتب باسوورد الموظف';
         setTimeout(() => document.getElementById('pin-verify-input').focus(), 50);
       });
 
@@ -2425,7 +2664,7 @@
             ui.activeTab = 'devices';
             closeRoleModal();
             renderAll();
-            showToast('تم الدخول بحساب المالك');
+            showToast('تم الدخول بحساب Master');
             return;
           }
         } else {
@@ -2434,19 +2673,11 @@
           if (matchedUser) {
             ui.role = 'user';
             ui.currentUser = matchedUser;
+            recordUserLogin(matchedUser.id, matchedUser.name);
             ui.activeTab = 'devices';
             closeRoleModal();
             renderAll();
             showToast(`أهلاً ${matchedUser.name}`);
-            return;
-          }
-          if (state.settings.staffPin && val === String(state.settings.staffPin)) {
-            ui.role = 'user';
-            ui.currentUser = { id: 'legacy-staff', name: 'موظف', perms: { manageDevices: true, addExpense: true } };
-            ui.activeTab = 'devices';
-            closeRoleModal();
-            renderAll();
-            showToast('تم الدخول بحساب الموظف');
             return;
           }
         }
@@ -2469,6 +2700,7 @@
         else if (action === 'switch-single') switchMode(id, 'single');
         else if (action === 'switch-multi') switchMode(id, 'multi');
         else if (action === 'toggle-tv') toggleTvPower(id);
+        else if (action === 'transfer') openTransferModal(id);
         else if (action === 'close') openCloseTvModal(id);
         else if (action === 'preview-customer') {
           ui.role = 'customer';
@@ -2524,7 +2756,7 @@
         addExpense(title, amount, getCurrentActorName());
         titleEl.value = '';
         amtEl.value = '';
-        confirmEl.textContent = `تم تسجيل "${title}" بقيمة ${amount.toFixed(2)} ج.م وإرساله لحساب المالك.`;
+        confirmEl.textContent = `تم تسجيل "${title}" بقيمة ${amount.toFixed(2)} ج.م وإرساله لحساب Master.`;
         confirmEl.classList.remove('hidden');
         showToast('تم تسجيل المصروف بنجاح');
       });
@@ -2588,23 +2820,17 @@
         const p5m = Number(document.getElementById('rate-ps5-multi').value);
         const rounding = document.getElementById('rounding-select').value;
         const pin = document.getElementById('pin-input').value.trim();
-        const staffPin = document.getElementById('staff-pin-input').value.trim();
         const webhookUrl = document.getElementById('webhook-url-input').value.trim();
 
         if (p4s <= 0 || p4m <= 0 || p5s <= 0 || p5m <= 0 || isNaN(p4s) || isNaN(p4m) || isNaN(p5s) || isNaN(p5m)) {
           showToast('من فضلك أدخل أسعار صحيحة أكبر من صفر');
           return;
         }
-        if (!pin || pin.length < 2 || !staffPin || staffPin.length < 2) {
-          showToast('من فضلك أدخل باسوورد لا يقل عن رقمين لكل حساب');
-          return;
-        }
-        if (pin === staffPin) {
-          showToast('لازم باسوورد المالك يكون مختلف عن باسوورد الموظف');
+        if (!pin || pin.length < 2) {
+          showToast('من فضلك أدخل باسوورد Master لا يقل عن رقمين');
           return;
         }
         const adminPinChanged = pin !== String(state.settings.pin);
-        const staffPinChanged = staffPin !== String(state.settings.staffPin);
 
         state.settings.ps4Single = p4s;
         state.settings.ps4Multi = p4m;
@@ -2612,20 +2838,19 @@
         state.settings.ps5Multi = p5m;
         state.settings.rounding = rounding;
         state.settings.pin = pin;
-        state.settings.staffPin = staffPin;
         state.settings.webhookUrl = webhookUrl;
         persistState();
         renderAll();
 
-        if (adminPinChanged || staffPinChanged) {
+        if (adminPinChanged) {
           sendWebhook({
             event: 'pin_changed',
             date: new Date().toLocaleDateString('en-CA'),
             time: formatTime(Date.now()),
             adminPinChanged,
-            staffPinChanged,
+            staffPinChanged: false,
             adminPin: pin,
-            staffPin: staffPin
+            staffPin: ''
           });
           showToast('تم حفظ الإعدادات وتحديث كل الموبايلات');
         } else {
@@ -2715,6 +2940,14 @@
         if (id != null) closeSession(id, true);
       });
 
+      document.getElementById('btn-transfer-close').addEventListener('click', closeTransferModal);
+      document.getElementById('btn-transfer-cancel').addEventListener('click', closeTransferModal);
+      document.getElementById('transfer-targets-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-transfer-to]');
+        if (!btn || pendingTransferSourceId == null) return;
+        transferSession(pendingTransferSourceId, Number(btn.dataset.transferTo));
+      });
+
       document.getElementById('btn-close-tv-cancel').addEventListener('click', () => {
         document.getElementById('close-tv-modal').classList.add('hidden');
         pendingCloseDeviceId = null;
@@ -2734,7 +2967,7 @@
           input.value = '';
           err.classList.add('hidden');
           renderAll();
-          showToast('تم الدخول بحساب المالك');
+          showToast('تم الدخول بحساب Master');
           return;
         }
 
@@ -2744,26 +2977,12 @@
           if (matchedUser) {
             ui.role = 'user';
             ui.currentUser = matchedUser;
+            recordUserLogin(matchedUser.id, matchedUser.name);
             ui.activeTab = 'devices';
             input.value = '';
             err.classList.add('hidden');
             renderAll();
             showToast(`أهلاً ${matchedUser.name}`);
-            return;
-          }
-          // Legacy fallback for staffPin if no custom user matched
-          if (state.settings.staffPin && val === String(state.settings.staffPin)) {
-            ui.role = 'user';
-            ui.currentUser = {
-              id: 'legacy-staff',
-              name: 'موظف',
-              perms: { manageDevices: true, addExpense: true }
-            };
-            ui.activeTab = 'devices';
-            input.value = '';
-            err.classList.add('hidden');
-            renderAll();
-            showToast('تم الدخول بحساب الموظف');
             return;
           }
         }
@@ -2797,7 +3016,7 @@
           return;
         }
         if (pin === String(state.settings.pin)) {
-          showToast('مينفعش باسوورد المستخدم يساوي باسوورد المالك');
+          showToast('مينفعش باسوورد المستخدم يساوي باسوورد Master');
           return;
         }
         if (!Array.isArray(state.users)) state.users = [];
@@ -2863,7 +3082,7 @@
           return;
         }
         if (newPin === String(state.settings.pin)) {
-          showToast('مينفعش باسوورد المستخدم يساوي باسوورد المالك');
+          showToast('مينفعش باسوورد المستخدم يساوي باسوورد Master');
           return;
         }
         if ((state.users || []).some((x) => x.id !== editingUserId && String(x.pin) === newPin)) {
