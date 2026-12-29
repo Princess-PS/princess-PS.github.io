@@ -385,7 +385,7 @@
             <span>أرشيف الأيام السابقة</span>
             <span id="archives-count-badge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-slate-300 num">0</span>
           </h2>
-          <span class="text-[11px] text-slate-400">اضغط على أي يوم لفتح عملياته</span>
+          <span class="text-[11px] text-slate-400">آخر 32 يوم تلقائياً • اضغط لفتح اليوم</span>
         </div>
         <div id="archives-list" class="space-y-2.5"></div>
       </div>
@@ -2868,13 +2868,21 @@
               sessions: clone(state.history),
               expenses: clone(state.expenses)
             };
+            const MAX_ARCHIVE_DAYS = 32;
             state.archives.unshift(archiveEntry);
+            let prunedDays = 0;
+            if (state.archives.length > MAX_ARCHIVE_DAYS) {
+              prunedDays = state.archives.length - MAX_ARCHIVE_DAYS;
+              state.archives = state.archives.slice(0, MAX_ARCHIVE_DAYS);
+            }
             state.history = [];
             state.expenses = [];
             ui.openArchiveId = archiveEntry.id;
             persistState();
             renderAll();
-            showToast(`تم حفظ اليوم في الأرشيف (${todayStr})`);
+            showToast(prunedDays > 0
+              ? `تم حفظ اليوم في الأرشيف (${todayStr}) وحذف ${prunedDays} يوم قديم تلقائياً`
+              : `تم حفظ اليوم في الأرشيف (${todayStr})`);
           }
         );
       });
