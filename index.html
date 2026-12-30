@@ -973,31 +973,7 @@
               setCloudBadge('live');
               if (doc.exists) {
                 cloudHasDoc = true;
-                const data = doc.data();
-                const incomingTs = Number((data && data.updatedAt) || 0);
-                if (incomingTs && incomingTs < lastCloudUpdatedAt) return;
-                if (incomingTs) lastCloudUpdatedAt = incomingTs;
-                if (data && Array.isArray(data.devices) && data.devices.length > 0) {
-                  state = {
-                    settings: {
-                      ...defaultSharedData.settings,
-                      ...(data.settings || {}),
-                      baseUrl: (data.settings && data.settings.baseUrl) ? data.settings.baseUrl : detectCurrentBaseUrl(),
-                      webhookUrl: (data.settings && data.settings.webhookUrl) ? data.settings.webhookUrl : DEFAULT_WEBHOOK_URL
-                    },
-                    devices: data.devices,
-                    history: Array.isArray(data.history) ? data.history : [],
-                    expenses: Array.isArray(data.expenses) ? data.expenses : [],
-                    archives: Array.isArray(data.archives) ? data.archives : [],
-                    feedback: Array.isArray(data.feedback) ? data.feedback : [],
-                    recentLogins: Array.isArray(data.recentLogins) ? data.recentLogins : [],
-                    users: Array.isArray(data.users) ? data.users : clone(defaultSharedData.users)
-                  };
-                  saveLocalBackup();
-                  if (!(ui.role === 'customer' && document.activeElement && document.activeElement.id === 'cust-feedback-note')) {
-                    renderAll();
-                  }
-                }
+                applyIncomingLoungeData(doc.data());
               } else {
                 // First time ever: seed Firestore with initial 6 devices & settings
                 if (!ui.qrStrictMode) {
@@ -1019,6 +995,125 @@
 
       let cloudHasDoc = false;
       let lastCloudUpdatedAt = 0;
+      const OPERATOR_TIMEOUT_MS = 5 * 60 * 1000;
+      const SYNC_INTERVAL_MS = 2 * 60 * 1000;
+      let mySessionToken = null;
+      let liveActiveOperator = null;
+      let lastWakeSyncTs = 0;
+
+      function isOperatorActive(op) {
+        return !!(op && op.token && (Date.now() - Number(op.heartbeatAt || 0) < OPERATOR_TIMEOUT_MS));
+      }
+
+      function claimOperatorSlot(name, isMaster) {
+        const cur = liveActiveOperator;
+        if (isOperatorActive(cur) && cur.token !== mySessionToken) {
+          if (!isMaster) {
+            showToast(`السيستم مفتوح حالياً عند: ${cur.name} — لازم يسجّل خروج الأول`);
+            alert(`السيستم مفتوح حالياً عند: ${cur.name}
+لازم يسجّل خروج الأول قبل ما يوزر تاني يفتح.`);
+            return false;
+          }
+          if (!confirm(`المستخدم "${cur.name}" فاتح حالياً — تدخل كـ Master وتخرّجه؟`)) {
+            return false;
+          }
+        }
+        mySessionToken = `op-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const opObj = { name: name || 'Master', token: mySessionToken, heartbeatAt: Date.now() };
+        liveActiveOperator = opObj;
+        if (loungeDocRef) {
+          loungeDocRef.update({ activeOperator: opObj }).catch(() => {
+            loungeDocRef.set({ activeOperator: opObj }, { merge: true }).catch(() => {});
+          });
+        }
+        return true;
+      }
+
+      function releaseOperatorSlot() {
+        const tokenToClear = mySessionToken;
+        mySessionToken = null;
+        if (liveActiveOperator && (!tokenToClear || liveActiveOperator.token === tokenToClear)) {
+          liveActiveOperator = null;
+          if (loungeDocRef) {
+            loungeDocRef.update({ activeOperator: null }).catch(() => {});
+          }
+        }
+      }
+
+      function sendOperatorHeartbeat() {
+        if (!loungeDocRef || !mySessionToken) return;
+        if (ui.role !== 'admin' && ui.role !== 'user') return;
+        const name = ui.role === 'admin' ? 'Master' : (ui.currentUser ? ui.currentUser.name : 'مستخدم');
+        const opObj = { name, token: mySessionToken, heartbeatAt: Date.now() };
+        liveActiveOperator = opObj;
+        loungeDocRef.update({ activeOperator: opObj }).catch(() => {});
+      }
+
+      function applyIncomingLoungeData(data) {
+        if (!data) return;
+        if (data.activeOperator !== undefined) {
+          liveActiveOperator = data.activeOperator || null;
+          if ((ui.role === 'admin' || ui.role === 'user') && mySessionToken && liveActiveOperator && liveActiveOperator.token && liveActiveOperator.token !== mySessionToken) {
+            mySessionToken = null;
+            ui.role = 'locked';
+            ui.currentUser = null;
+            ui.loginTarget = 'any';
+            closeRoleModal();
+            renderAll();
+            showToast(`تم تسجيل الدخول من جهاز آخر (${liveActiveOperator.name || 'Master'})`);
+            return;
+          }
+        }
+        const incomingTs = Number(data.updatedAt || 0);
+        if (incomingTs && incomingTs < lastCloudUpdatedAt) return;
+        if (incomingTs) lastCloudUpdatedAt = incomingTs;
+        if (Array.isArray(data.devices) && data.devices.length > 0) {
+          state = {
+            settings: {
+              ...defaultSharedData.settings,
+              ...(data.settings || {}),
+              baseUrl: (data.settings && data.settings.baseUrl) ? data.settings.baseUrl : detectCurrentBaseUrl(),
+              webhookUrl: (data.settings && data.settings.webhookUrl) ? data.settings.webhookUrl : DEFAULT_WEBHOOK_URL
+            },
+            devices: data.devices,
+            history: Array.isArray(data.history) ? data.history : [],
+            expenses: Array.isArray(data.expenses) ? data.expenses : [],
+            archives: Array.isArray(data.archives) ? data.archives : [],
+            feedback: Array.isArray(data.feedback) ? data.feedback : [],
+            recentLogins: Array.isArray(data.recentLogins) ? data.recentLogins : [],
+            users: Array.isArray(data.users) ? data.users : clone(defaultSharedData.users)
+          };
+          saveLocalBackup();
+          if (!(ui.role === 'customer' && document.activeElement && document.activeElement.id === 'cust-feedback-note')) {
+            renderAll();
+          }
+        }
+      }
+
+      function forceServerSync(sendPulse = false) {
+        if (!loungeDocRef) return;
+        lastWakeSyncTs = Date.now();
+        loungeDocRef.get({ source: 'server' }).then((doc) => {
+          setCloudBadge('live');
+          if (doc.exists) {
+            cloudHasDoc = true;
+            applyIncomingLoungeData(doc.data());
+          }
+          if (sendPulse) sendOperatorHeartbeat();
+        }).catch(() => {});
+      }
+
+      setInterval(() => forceServerSync(true), SYNC_INTERVAL_MS);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && Date.now() - lastWakeSyncTs > 4000) {
+          forceServerSync(true);
+        }
+      });
+      window.addEventListener('focus', () => {
+        if (Date.now() - lastWakeSyncTs > 4000) {
+          forceServerSync(true);
+        }
+      });
 
       function persistState(onlyKeys) {
         saveLocalBackup();
@@ -2685,6 +2780,7 @@
         const val = document.getElementById('pin-verify-input').value.trim();
         if (pendingRole === 'admin') {
           if (val === String(state.settings.pin)) {
+            if (!claimOperatorSlot('Master', true)) return;
             ui.role = 'admin';
             ui.currentUser = null;
             ui.activeTab = 'devices';
@@ -2697,6 +2793,7 @@
           const users = Array.isArray(state.users) ? state.users : [];
           const matchedUser = users.find((u) => String(u.pin) === val);
           if (matchedUser) {
+            if (!claimOperatorSlot(matchedUser.name, false)) return;
             ui.role = 'user';
             ui.currentUser = matchedUser;
             recordUserLogin(matchedUser.id, matchedUser.name);
@@ -3033,6 +3130,7 @@
         const adminPin = String(state.settings.pin);
 
         if (val === adminPin) {
+          if (!claimOperatorSlot('Master', true)) return;
           ui.role = 'admin';
           ui.currentUser = null;
           ui.activeTab = 'devices';
@@ -3047,6 +3145,7 @@
           const users = Array.isArray(state.users) ? state.users : [];
           const matchedUser = users.find((u) => String(u.pin) === val);
           if (matchedUser) {
+            if (!claimOperatorSlot(matchedUser.name, false)) return;
             ui.role = 'user';
             ui.currentUser = matchedUser;
             recordUserLogin(matchedUser.id, matchedUser.name);
@@ -3188,6 +3287,7 @@
       });
 
       document.getElementById('btn-logout-lock').addEventListener('click', () => {
+        releaseOperatorSlot();
         ui.role = 'locked';
         ui.loginTarget = 'any';
         closeRoleModal();
