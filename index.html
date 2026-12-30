@@ -972,7 +972,11 @@
             (doc) => {
               setCloudBadge('live');
               if (doc.exists) {
+                cloudHasDoc = true;
                 const data = doc.data();
+                const incomingTs = Number((data && data.updatedAt) || 0);
+                if (incomingTs && incomingTs < lastCloudUpdatedAt) return;
+                if (incomingTs) lastCloudUpdatedAt = incomingTs;
                 if (data && Array.isArray(data.devices) && data.devices.length > 0) {
                   state = {
                     settings: {
@@ -1013,13 +1017,27 @@
         }
       }
 
-      function persistState() {
+      let cloudHasDoc = false;
+      let lastCloudUpdatedAt = 0;
+
+      function persistState(onlyKeys) {
         saveLocalBackup();
-        if (loungeDocRef) {
+        if (!loungeDocRef) return;
+        const ts = Date.now();
+        lastCloudUpdatedAt = ts;
+        if (cloudHasDoc && Array.isArray(onlyKeys) && onlyKeys.length > 0) {
+          const patch = { updatedAt: ts };
+          onlyKeys.forEach((k) => { patch[k] = state[k]; });
+          loungeDocRef.update(patch).catch(() => {
+            loungeDocRef.set({ ...state, updatedAt: ts }, { merge: true }).catch(() => {
+              setCloudBadge('local');
+            });
+          });
+        } else {
           loungeDocRef.set({
             ...state,
-            updatedAt: Date.now()
-          }).catch(() => {
+            updatedAt: ts
+          }, { merge: true }).catch(() => {
             setCloudBadge('local');
           });
         }
@@ -1345,10 +1363,21 @@
         document.getElementById('close-tv-modal').classList.remove('hidden');
       }
 
-      async function closeSession(id, keepTvOn = false) {
+      async function closeSession(id, keepTvOn = false, bypassLongCheck = false) {
         const dev = state.devices.find((d) => d.id === id);
         if (!dev || dev.status === 'free') return;
         const now = Date.now();
+        if (!bypassLongCheck) {
+          const previewTotals = getDeviceTotals(dev, now);
+          if (previewTotals.totalMs > 12 * 3600 * 1000) {
+            openConfirm(
+              'تنبيه: مدة الجلسة طويلة جداً!',
+              `الجلسة دي شغالة من ${formatDuration(previewTotals.totalMs)} والحساب ${Number(previewTotals.totalCost).toFixed(2)} ج.م — متأكد إنك عايز تقفلها؟`,
+              () => { closeSession(id, keepTvOn, true); }
+            );
+            return;
+          }
+        }
         commitRunningSegment(dev, now);
         const totals = getDeviceTotals(dev, now);
 
@@ -1381,7 +1410,7 @@
         dev.carriedFrom = null;
         dev.openedBy = null;
         dev.tvPower = keepTvOn ? 'on' : 'off';
-        persistState();
+        persistState(['history', 'devices']);
         renderAll();
 
         const hookRes = { sent: false };
@@ -1769,7 +1798,7 @@
         }
       }
 
-      function renderSessionRows(records) {
+      function renderSessionRows(records, allowMasterActions = false) {
         if (records.length === 0) {
           return `
             <tr>
@@ -1789,7 +1818,16 @@
               <td class="px-4 py-3 text-slate-300 whitespace-nowrap">${formatTime(r.endedAt)}</td>
               <td class="px-4 py-3 text-slate-200 whitespace-nowrap"><span class="num">${formatDuration(r.totalMs)}</span></td>
               <td class="px-4 py-3 text-slate-400 text-xs whitespace-nowrap">${parts.join(' + ') || '—'}</td>
-              <td class="px-4 py-3 font-extrabold text-emerald-400 whitespace-nowrap"><span class="num">${Number(r.totalCost).toFixed(2)}</span> ج.م</td>
+              <td class="px-4 py-3 font-extrabold text-emerald-400 whitespace-nowrap">
+                <div class="flex items-center gap-2">
+                  <span><span class="num">${Number(r.totalCost).toFixed(2)}</span> ج.م</span>
+                  ${allowMasterActions && ui.role === 'admin' ? `
+                    <button type="button" data-edit-session="${escapeHtml(r.id)}" class="px-2 py-0.5 rounded-lg bg-amber-950/70 hover:bg-amber-900/70 border border-amber-500/40 text-amber-200 text-[10px] font-bold">تعديل</button>
+                    <button type="button" data-del-session="${escapeHtml(r.id)}" class="px-2 py-0.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 text-[10px] font-bold">حذف</button>
+                  ` : ''}
+                </div>
+                ${r.editedBy ? `<div class="text-[10px] text-amber-300/80 font-normal mt-0.5">اتعدل بواسطة: ${escapeHtml(r.editedBy)}</div>` : ''}
+              </td>
             </tr>
           `;
         }).join('');
@@ -2017,7 +2055,7 @@
           `).join('');
         }
 
-        document.getElementById('history-tbody').innerHTML = renderSessionRows(state.history);
+        document.getElementById('history-tbody').innerHTML = renderSessionRows(state.history, true);
         renderArchives();
       }
 
@@ -2886,6 +2924,44 @@
           }
         );
       });
+
+      const histBodyEl = document.getElementById('history-tbody');
+      if (histBodyEl) {
+        histBodyEl.addEventListener('click', (e) => {
+          if (ui.role !== 'admin') return;
+          const editBtn = e.target.closest('button[data-edit-session]');
+          if (editBtn) {
+            const sid = editBtn.dataset.editSession;
+            const rec = (state.history || []).find((x) => x.id === sid);
+            if (!rec) return;
+            const raw = prompt(`تعديل قيمة الجلسة (${rec.deviceName}) بالجنيه:`, String(Number(rec.totalCost || 0).toFixed(2)));
+            if (raw === null) return;
+            const nextVal = Number(raw);
+            if (!Number.isFinite(nextVal) || nextVal < 0) {
+              showToast('اكتب مبلغ صحيح');
+              return;
+            }
+            rec.totalCost = Number(nextVal.toFixed(2));
+            rec.editedBy = getCurrentActorName();
+            persistState(['history']);
+            renderAll();
+            showToast('تم تعديل قيمة الجلسة ✓');
+            return;
+          }
+          const delBtn = e.target.closest('button[data-del-session]');
+          if (delBtn) {
+            const sid = delBtn.dataset.delSession;
+            const rec = (state.history || []).find((x) => x.id === sid);
+            if (!rec) return;
+            openConfirm('حذف جلسة من اليوم', `متأكد إنك عايز تحذف جلسة ${rec.deviceName} (${Number(rec.totalCost).toFixed(2)} ج.م)؟`, () => {
+              state.history = (state.history || []).filter((x) => x.id !== sid);
+              persistState(['history']);
+              renderAll();
+              showToast('تم حذف الجلسة بنجاح');
+            });
+          }
+        });
+      }
 
       document.getElementById('archives-list').addEventListener('click', (e) => {
         const delBtn = e.target.closest('button[data-del-archive]');
