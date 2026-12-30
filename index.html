@@ -192,6 +192,7 @@
         <span>الرسائل</span>
         <span id="feedback-unread-badge" class="hidden px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none num">0</span>
       </button>
+      <button type="button" data-tab="actions" id="nav-tab-actions" class="hidden nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">الأكشن</button>
       <button type="button" data-tab="settings" id="nav-tab-settings" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800">الإعدادات والأجهزة</button>
     </nav>
   </header>
@@ -459,6 +460,8 @@
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="deleteExpense" class="accent-rose-500 w-4 h-4" /> حذف المصاريف</label>
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="editArchive" class="accent-amber-500 w-4 h-4" /> تعديل الأرشيف (جلسات ومصاريف)</label>
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="deleteArchive" class="accent-rose-500 w-4 h-4" /> حذف أيام من الأرشيف</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="viewActionLog" class="accent-cyan-500 w-4 h-4" /> رؤية سجل الأكشن (النشاط)</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="overrideOperator" class="accent-emerald-500 w-4 h-4" /> الدخول وإخراج المستخدم الحالي</label>
           </div>
 
           <button id="btn-add-user" type="button" class="w-full sm:w-auto px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold transition">+ إضافة المستخدم</button>
@@ -544,7 +547,10 @@
         </div>
       </div>
 
-      <!-- Action Log (Master Only, last 250 actions) -->
+    </section>
+
+    <!-- Action Log Dedicated Tab (Master or viewActionLog perm) -->
+    <section id="tab-actions" class="hidden space-y-4">
       <div id="action-log-card" class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 sm:p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -556,7 +562,7 @@
           </div>
           <button id="btn-clear-action-log" type="button" class="px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 text-xs font-bold transition">مسح السجل</button>
         </div>
-        <div id="action-log-list" class="max-h-96 overflow-y-auto space-y-1.5 pl-1"></div>
+        <div id="action-log-list" class="max-h-[65vh] overflow-y-auto space-y-1.5 pl-1"></div>
       </div>
     </section>
 
@@ -776,6 +782,28 @@
   </div>
 
   <!-- Edit User PIN Modal -->
+  <!-- Edit User Name & Permissions Modal -->
+  <div id="edit-user-info-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900 border border-amber-500/40 p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-base font-extrabold text-white">تعديل بيانات وصلاحيات المستخدم</h3>
+        <button id="btn-cancel-user-info-x" type="button" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">✕</button>
+      </div>
+      <label class="block space-y-1">
+        <span class="text-xs font-bold text-slate-300">اسم المستخدم</span>
+        <input id="edit-user-name-input" type="text" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-amber-500" />
+      </label>
+      <div class="space-y-1.5">
+        <p class="text-xs font-bold text-amber-300">الصلاحيات</p>
+        <div id="edit-user-perms-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-200"></div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button id="btn-save-user-info" type="button" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition">حفظ التعديلات</button>
+        <button id="btn-cancel-user-info" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
   <div id="edit-user-pin-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-xs rounded-2xl bg-slate-900 border border-blue-500/40 p-5 space-y-4 shadow-2xl">
       <div class="space-y-1 text-center">
@@ -874,6 +902,8 @@
               viewArchives: false,
               editArchive: false,
               deleteArchive: false,
+              viewActionLog: false,
+              overrideOperator: false,
               viewQr: false,
               viewFeedback: false,
               manageSettings: false
@@ -1033,7 +1063,7 @@
 لازم يسجّل خروج الأول قبل ما يوزر تاني يفتح.`);
             return false;
           }
-          if (!confirm(`المستخدم "${cur.name}" فاتح حالياً — تدخل كـ Master وتخرّجه؟`)) {
+          if (!confirm(`المستخدم "${cur.name}" فاتح حالياً — تدخل وتخرّجه؟`)) {
             return false;
           }
         }
@@ -1179,6 +1209,8 @@
         if (!listEl || !badgeEl) return;
         const log = Array.isArray(state.actionLog) ? state.actionLog : [];
         badgeEl.textContent = `${log.length} / ${MAX_ACTION_LOG}`;
+        const clrBtn = document.getElementById('btn-clear-action-log');
+        if (clrBtn) clrBtn.classList.toggle('hidden', ui.role !== 'admin');
         if (log.length === 0) {
           listEl.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">لا توجد عمليات مسجلة بعد</p>`;
           return;
@@ -1645,6 +1677,8 @@
         viewArchives: true,
         editArchive: true,
         deleteArchive: true,
+        viewActionLog: true,
+        overrideOperator: true,
         viewQr: true,
         manageSettings: true
       };
@@ -1725,6 +1759,7 @@
           fbBadge.classList.toggle('hidden', fbUnreadCount === 0);
         }
         document.getElementById('nav-tab-history').classList.toggle('hidden', !showHistory);
+        document.getElementById('nav-tab-actions').classList.toggle('hidden', !can('viewActionLog'));
         document.getElementById('nav-tab-settings').classList.toggle('hidden', !can('manageSettings'));
 
         document.querySelectorAll('.nav-tab').forEach((btn) => {
@@ -1742,7 +1777,9 @@
         document.getElementById('tab-qr').classList.toggle('hidden', !isAuth || ui.activeTab !== 'qr');
         document.getElementById('tab-feedback').classList.toggle('hidden', !isAuth || ui.activeTab !== 'feedback');
         document.getElementById('tab-history').classList.toggle('hidden', !isAuth || ui.activeTab !== 'history');
+        document.getElementById('tab-actions').classList.toggle('hidden', !isAuth || ui.activeTab !== 'actions');
         document.getElementById('tab-settings').classList.toggle('hidden', !isAuth || ui.activeTab !== 'settings');
+        if (isAuth && ui.activeTab === 'actions') renderActionLog();
         document.getElementById('customer-view').classList.toggle('hidden', ui.role !== 'customer');
         document.getElementById('status-view').classList.toggle('hidden', ui.role !== 'status');
       }
@@ -2393,6 +2430,8 @@
         viewArchives: 'الأرشيف',
         editArchive: 'تعديل الأرشيف',
         deleteArchive: 'حذف الأرشيف',
+        viewActionLog: 'رؤية الأكشن',
+        overrideOperator: 'إخراج المستخدم الحالي',
         viewQr: 'أكواد QR',
         viewFeedback: 'الرسائل والتقييمات'
       };
@@ -2461,6 +2500,7 @@
                 <div class="flex items-center gap-1 flex-wrap">${tags || '<span class="text-[10px] text-slate-500">بدون صلاحيات</span>'}</div>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-edit-user-info="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-amber-950/70 hover:bg-amber-900/70 border border-amber-500/30 text-amber-200 text-xs font-bold transition">تعديل</button>
                 <button type="button" data-edit-user-pin="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-blue-950/70 hover:bg-blue-900/70 border border-blue-500/30 text-blue-200 text-xs font-bold transition">تغيير الباسوورد</button>
                 <button type="button" data-del-user="${u.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 text-xs font-bold transition">حذف</button>
               </div>
@@ -2892,7 +2932,7 @@
           const users = Array.isArray(state.users) ? state.users : [];
           const matchedUser = users.find((u) => String(u.pin) === val);
           if (matchedUser) {
-            if (!claimOperatorSlot(matchedUser.name, false)) return;
+            if (!claimOperatorSlot(matchedUser.name, Boolean(matchedUser.perms && matchedUser.perms.overrideOperator))) return;
             ui.role = 'user';
             ui.currentUser = matchedUser;
             recordUserLogin(matchedUser.id, matchedUser.name);
@@ -3341,7 +3381,7 @@
           const users = Array.isArray(state.users) ? state.users : [];
           const matchedUser = users.find((u) => String(u.pin) === val);
           if (matchedUser) {
-            if (!claimOperatorSlot(matchedUser.name, false)) return;
+            if (!claimOperatorSlot(matchedUser.name, Boolean(matchedUser.perms && matchedUser.perms.overrideOperator))) return;
             ui.role = 'user';
             ui.currentUser = matchedUser;
             recordUserLogin(matchedUser.id, matchedUser.name);
@@ -3425,6 +3465,24 @@
           setTimeout(() => document.getElementById('edit-user-pin-input').focus(), 50);
           return;
         }
+        const editInfoBtn = e.target.closest('button[data-edit-user-info]');
+        if (editInfoBtn) {
+          const uid = editInfoBtn.dataset.editUserInfo;
+          const u = (state.users || []).find((x) => x.id === uid);
+          if (!u) return;
+          editingUserInfoId = uid;
+          document.getElementById('edit-user-name-input').value = u.name || '';
+          const pGrid = document.getElementById('edit-user-perms-grid');
+          pGrid.innerHTML = Object.keys(PERM_LABELS).map((k) => `
+            <label class="flex items-center gap-2 cursor-pointer rounded-lg bg-slate-950/60 border border-slate-800 px-2.5 py-2">
+              <input type="checkbox" data-edit-perm="${k}" ${u.perms && u.perms[k] ? 'checked' : ''} class="accent-amber-500 w-4 h-4" />
+              <span>${PERM_LABELS[k]}</span>
+            </label>
+          `).join('');
+          document.getElementById('edit-user-info-modal').classList.remove('hidden');
+          setTimeout(() => document.getElementById('edit-user-name-input').focus(), 50);
+          return;
+        }
         const btn = e.target.closest('button[data-del-user]');
         if (!btn) return;
         const uid = btn.dataset.delUser;
@@ -3435,6 +3493,32 @@
           renderUsersList();
           showToast('تم حذف المستخدم');
         });
+      });
+
+      let editingUserInfoId = null;
+      function closeEditUserInfoModal() {
+        editingUserInfoId = null;
+        document.getElementById('edit-user-info-modal').classList.add('hidden');
+      }
+      document.getElementById('btn-cancel-user-info').addEventListener('click', closeEditUserInfoModal);
+      document.getElementById('btn-cancel-user-info-x').addEventListener('click', closeEditUserInfoModal);
+      document.getElementById('btn-save-user-info').addEventListener('click', () => {
+        const u = (state.users || []).find((x) => x.id === editingUserInfoId);
+        if (!u) { closeEditUserInfoModal(); return; }
+        const newName = document.getElementById('edit-user-name-input').value.trim();
+        if (!newName) { showToast('اكتب اسم المستخدم'); return; }
+        const oldName = u.name;
+        const newPerms = {};
+        document.querySelectorAll('#edit-user-perms-grid input[data-edit-perm]').forEach((cb) => {
+          newPerms[cb.dataset.editPerm] = Boolean(cb.checked);
+        });
+        u.name = newName;
+        u.perms = newPerms;
+        logAction('تعديل مستخدم', oldName !== newName ? `${oldName} ← ${newName} + تحديث الصلاحيات` : `تحديث صلاحيات ${newName}`);
+        persistState(['users', 'actionLog']);
+        renderUsersList();
+        closeEditUserInfoModal();
+        showToast('تم حفظ بيانات وصلاحيات المستخدم ✓');
       });
 
       document.getElementById('btn-cancel-user-pin').addEventListener('click', () => {
