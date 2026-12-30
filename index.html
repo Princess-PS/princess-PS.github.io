@@ -385,7 +385,7 @@
             <span>أرشيف الأيام السابقة</span>
             <span id="archives-count-badge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-slate-300 num">0</span>
           </h2>
-          <span class="text-[11px] text-slate-400">آخر 32 يوم تلقائياً • اضغط لفتح اليوم</span>
+          <span class="text-[11px] text-slate-400">آخر 100 يوم تلقائياً • اضغط لفتح اليوم</span>
         </div>
         <div id="archives-list" class="space-y-2.5"></div>
       </div>
@@ -457,6 +457,7 @@
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="viewQr" class="accent-blue-500 w-4 h-4" /> عرض وطباعة أكواد QR</label>
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="viewFeedback" class="accent-blue-500 w-4 h-4" /> رؤية رسائل وتقييمات الزبائن</label>
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="deleteExpense" class="accent-rose-500 w-4 h-4" /> حذف المصاريف</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="editArchive" class="accent-amber-500 w-4 h-4" /> تعديل الأرشيف (جلسات ومصاريف)</label>
             <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" data-perm="deleteArchive" class="accent-rose-500 w-4 h-4" /> حذف أيام من الأرشيف</label>
           </div>
 
@@ -541,6 +542,21 @@
           </button>
           <span class="text-xs text-slate-400">الافتراضي: Master <span class="num text-white font-bold">1234</span></span>
         </div>
+      </div>
+
+      <!-- Action Log (Master Only, last 250 actions) -->
+      <div id="action-log-card" class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+              <span>سجل الأكشن (النشاط)</span>
+              <span id="action-log-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-amber-300 num">0 / 250</span>
+            </h2>
+            <p class="text-[11px] text-slate-400">كل حركة تحصل في البرنامج (فتح، إيقاف، نقل، قفل، مصاريف، تعديل أرشيف، مستخدمين) باسم اليوزر والوقت</p>
+          </div>
+          <button id="btn-clear-action-log" type="button" class="px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 text-xs font-bold transition">مسح السجل</button>
+        </div>
+        <div id="action-log-list" class="max-h-96 overflow-y-auto space-y-1.5 pl-1"></div>
       </div>
     </section>
 
@@ -841,6 +857,7 @@
         history: [],
         expenses: [],
         archives: [],
+        actionLog: [],
         feedback: [],
         recentLogins: [],
         users: [
@@ -855,6 +872,7 @@
               viewFullHistory: false,
               archiveDay: false,
               viewArchives: false,
+              editArchive: false,
               deleteArchive: false,
               viewQr: false,
               viewFeedback: false,
@@ -927,6 +945,7 @@
             history: Array.isArray(parsed.history) ? parsed.history : [],
             expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
             archives: Array.isArray(parsed.archives) ? parsed.archives : [],
+            actionLog: Array.isArray(parsed.actionLog) ? parsed.actionLog : [],
             feedback: Array.isArray(parsed.feedback) ? parsed.feedback : [],
             recentLogins: Array.isArray(parsed.recentLogins) ? parsed.recentLogins : [],
             users: Array.isArray(parsed.users) ? parsed.users : clone(defaultSharedData.users)
@@ -1079,6 +1098,7 @@
             history: Array.isArray(data.history) ? data.history : [],
             expenses: Array.isArray(data.expenses) ? data.expenses : [],
             archives: Array.isArray(data.archives) ? data.archives : [],
+            actionLog: Array.isArray(data.actionLog) ? data.actionLog : [],
             feedback: Array.isArray(data.feedback) ? data.feedback : [],
             recentLogins: Array.isArray(data.recentLogins) ? data.recentLogins : [],
             users: Array.isArray(data.users) ? data.users : clone(defaultSharedData.users)
@@ -1136,6 +1156,43 @@
             setCloudBadge('local');
           });
         }
+      }
+
+      const MAX_ACTION_LOG = 250;
+      function logAction(action, details = '') {
+        if (!Array.isArray(state.actionLog)) state.actionLog = [];
+        state.actionLog.unshift({
+          id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          at: Date.now(),
+          actor: getCurrentActorName(),
+          action: String(action || ''),
+          details: String(details || '')
+        });
+        if (state.actionLog.length > MAX_ACTION_LOG) {
+          state.actionLog = state.actionLog.slice(0, MAX_ACTION_LOG);
+        }
+      }
+
+      function renderActionLog() {
+        const listEl = document.getElementById('action-log-list');
+        const badgeEl = document.getElementById('action-log-badge');
+        if (!listEl || !badgeEl) return;
+        const log = Array.isArray(state.actionLog) ? state.actionLog : [];
+        badgeEl.textContent = `${log.length} / ${MAX_ACTION_LOG}`;
+        if (log.length === 0) {
+          listEl.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">لا توجد عمليات مسجلة بعد</p>`;
+          return;
+        }
+        listEl.innerHTML = log.map((e) => `
+          <div class="rounded-xl bg-slate-950/75 border border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <span class="font-extrabold text-amber-300">${escapeHtml(e.actor || '—')}</span>
+              <span class="text-white font-bold mx-1">• ${escapeHtml(e.action || '')}</span>
+              ${e.details ? `<span class="text-slate-300">${escapeHtml(e.details)}</span>` : ''}
+            </div>
+            <span class="text-[11px] text-slate-400 num shrink-0">${new Date(e.at || Date.now()).toLocaleDateString('en-CA')} • ${formatTime(e.at)}</span>
+          </div>
+        `).join('');
       }
 
       function showToast(msg) {
@@ -1505,7 +1562,8 @@
         dev.carriedFrom = null;
         dev.openedBy = null;
         dev.tvPower = keepTvOn ? 'on' : 'off';
-        persistState(['history', 'devices']);
+        logAction('إنهاء جلسة', `${record.deviceName} • ${formatDuration(record.totalMs)} • ${Number(record.totalCost).toFixed(2)} ج.م`);
+        persistState(['history', 'devices', 'actionLog']);
         renderAll();
 
         const hookRes = { sent: false };
@@ -1585,6 +1643,7 @@
         viewFullHistory: true,
         archiveDay: true,
         viewArchives: true,
+        editArchive: true,
         deleteArchive: true,
         viewQr: true,
         manageSettings: true
@@ -2175,17 +2234,54 @@
 
           let bodyHtml = '';
           if (isOpen) {
+            const canEditArch = ui.role === 'admin' || can('editArchive');
+            const archSessRows = sessions.length === 0
+              ? `<tr><td colspan="6" class="px-4 py-4 text-center text-slate-500 text-xs">مفيش جلسات في اليوم ده.</td></tr>`
+              : sessions.map((r) => {
+                  const parts = [];
+                  if (r.singleMs > 0) parts.push(`فردي ${formatShortDuration(r.singleMs)}`);
+                  if (r.multiMs > 0) parts.push(`مالتي ${formatShortDuration(r.multiMs)}`);
+                  const isPs5 = r.deviceType === 'PS5';
+                  return `
+                    <tr class="hover:bg-slate-800/40">
+                      <td class="px-3 py-2 whitespace-nowrap"><div class="font-bold ${isPs5 ? 'text-violet-300' : 'text-blue-300'}">${escapeHtml(r.deviceName)}</div><div class="text-[10px] text-slate-400">فتح: ${escapeHtml(r.openedBy || '—')} • قفل: ${escapeHtml(r.closedBy || '—')}</div></td>
+                      <td class="px-3 py-2 text-slate-300 whitespace-nowrap">${formatTime(r.startedAt)}</td>
+                      <td class="px-3 py-2 text-slate-300 whitespace-nowrap">${formatTime(r.endedAt)}</td>
+                      <td class="px-3 py-2 text-slate-200 whitespace-nowrap"><span class="num">${formatDuration(r.totalMs)}</span></td>
+                      <td class="px-3 py-2 text-slate-400 text-[11px] whitespace-nowrap">${parts.join(' + ') || '—'}</td>
+                      <td class="px-3 py-2 font-extrabold text-emerald-400 whitespace-nowrap">
+                        <div class="flex items-center gap-1.5">
+                          <span><span class="num">${Number(r.totalCost).toFixed(2)}</span> ج</span>
+                          ${canEditArch ? `<button type="button" data-arch-edit-sess="${day.id}||${escapeHtml(r.id)}" class="px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-500/40 text-amber-200 text-[10px] font-bold">تعديل</button><button type="button" data-arch-del-sess="${day.id}||${escapeHtml(r.id)}" class="px-1.5 py-0.5 rounded bg-rose-950/70 border border-rose-500/40 text-rose-200 text-[10px] font-bold">حذف</button>` : ''}
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('');
+
             const expHtml = expenses.length === 0
               ? `<p class="text-xs text-slate-500">مفيش مصاريف في اليوم ده.</p>`
-              : expenses.map((ex) => `
+              : expenses.map((ex, idx) => `
                   <div class="flex items-center justify-between gap-2 rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-1.5 text-xs">
-                    <span class="font-bold text-slate-200">${ex.title} <span class="text-slate-500 font-normal">(${formatTime(ex.createdAt)}${ex.addedBy ? ' • ' + ex.addedBy : ''})</span></span>
-                    <span class="font-extrabold text-rose-400 num">-${Number(ex.amount).toFixed(2)} ج</span>
+                    <span class="font-bold text-slate-200">${escapeHtml(ex.title)} <span class="text-slate-500 font-normal">(${formatTime(ex.createdAt)}${ex.addedBy ? ' • ' + escapeHtml(ex.addedBy) : ''})</span></span>
+                    <div class="flex items-center gap-2">
+                      <span class="font-extrabold text-rose-400 num">-${Number(ex.amount).toFixed(2)} ج</span>
+                      ${canEditArch ? `<button type="button" data-arch-del-exp="${day.id}||${idx}" class="px-1.5 py-0.5 rounded bg-rose-950/70 border border-rose-500/40 text-rose-200 text-[10px] font-bold">حذف</button>` : ''}
+                    </div>
                   </div>
                 `).join('');
 
+            const addExpForm = canEditArch ? `
+              <div class="flex flex-wrap gap-2 pt-1.5">
+                <input type="text" data-arch-exp-title="${day.id}" placeholder="بيان مصروف منسي..." class="flex-1 min-w-[140px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500" />
+                <input type="number" step="0.5" min="0" data-arch-exp-amt="${day.id}" placeholder="المبلغ" dir="ltr" class="w-24 rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-white num focus:outline-none focus:border-amber-500" />
+                <button type="button" data-arch-add-exp="${day.id}" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold">+ إضافة</button>
+              </div>
+            ` : '';
+
             bodyHtml = `
               <div class="border-t border-slate-800 p-4 space-y-4 bg-slate-950/40">
+                ${day.editedBy ? `<p class="text-[11px] text-amber-300/90 font-bold">آخر تعديل: ${escapeHtml(day.editedBy)}${day.editedAt ? ` • ${formatTime(day.editedAt)}` : ''}</p>` : ''}
                 <div class="space-y-2">
                   <div class="flex items-center justify-between">
                     <h4 class="text-xs font-extrabold text-slate-300">جلسات اليوم (<span class="num">${sessions.length}</span>)</h4>
@@ -2204,7 +2300,7 @@
                             <th class="px-3 py-2 font-bold">الحساب</th>
                           </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-800/70">${renderSessionRows(sessions)}</tbody>
+                        <tbody class="divide-y divide-slate-800/70">${archSessRows}</tbody>
                       </table>
                     </div>
                   </div>
@@ -2212,6 +2308,7 @@
                 <div class="space-y-1.5">
                   <h4 class="text-xs font-extrabold text-slate-300">مصاريف اليوم (<span class="num">${expenses.length}</span>)</h4>
                   ${expHtml}
+                  ${addExpForm}
                 </div>
               </div>
             `;
@@ -2257,6 +2354,7 @@
       }
 
       function renderSettings() {
+        renderActionLog();
         document.getElementById('rate-ps4-single').value = state.settings.ps4Single;
         document.getElementById('rate-ps4-multi').value = state.settings.ps4Multi;
         document.getElementById('rate-ps5-single').value = state.settings.ps5Single;
@@ -2293,6 +2391,7 @@
         viewFullHistory: 'كل الحسابات',
         archiveDay: 'أرشفة اليوم',
         viewArchives: 'الأرشيف',
+        editArchive: 'تعديل الأرشيف',
         deleteArchive: 'حذف الأرشيف',
         viewQr: 'أكواد QR',
         viewFeedback: 'الرسائل والتقييمات'
@@ -3003,7 +3102,7 @@
               sessions: clone(state.history),
               expenses: clone(state.expenses)
             };
-            const MAX_ARCHIVE_DAYS = 32;
+            const MAX_ARCHIVE_DAYS = 100;
             state.archives.unshift(archiveEntry);
             let prunedDays = 0;
             if (state.archives.length > MAX_ARCHIVE_DAYS) {
@@ -3013,7 +3112,8 @@
             state.history = [];
             state.expenses = [];
             ui.openArchiveId = archiveEntry.id;
-            persistState();
+            logAction('أرشفة يوم', `${todayStr} • إيراد ${archiveEntry.revenue.toFixed(2)} ج • صافي ${archiveEntry.net.toFixed(2)} ج`);
+            persistState(['archives', 'history', 'expenses', 'actionLog']);
             renderAll();
             showToast(prunedDays > 0
               ? `تم حفظ اليوم في الأرشيف (${todayStr}) وحذف ${prunedDays} يوم قديم تلقائياً`
@@ -3040,7 +3140,8 @@
             }
             rec.totalCost = Number(nextVal.toFixed(2));
             rec.editedBy = getCurrentActorName();
-            persistState(['history']);
+            logAction('تعديل جلسة', `${rec.deviceName} → ${rec.totalCost.toFixed(2)} ج.م`);
+            persistState(['history', 'actionLog']);
             renderAll();
             showToast('تم تعديل قيمة الجلسة ✓');
             return;
@@ -3052,7 +3153,8 @@
             if (!rec) return;
             openConfirm('حذف جلسة من اليوم', `متأكد إنك عايز تحذف جلسة ${rec.deviceName} (${Number(rec.totalCost).toFixed(2)} ج.م)؟`, () => {
               state.history = (state.history || []).filter((x) => x.id !== sid);
-              persistState(['history']);
+              logAction('حذف جلسة', `${rec.deviceName} (${Number(rec.totalCost).toFixed(2)} ج.م)`);
+              persistState(['history', 'actionLog']);
               renderAll();
               showToast('تم حذف الجلسة بنجاح');
             });
@@ -3060,7 +3162,101 @@
         });
       }
 
+      function recalcArchiveDay(day) {
+        const rev = (Array.isArray(day.sessions) ? day.sessions : []).reduce((s, r) => s + Number(r.totalCost || 0), 0);
+        const exp = (Array.isArray(day.expenses) ? day.expenses : []).reduce((s, ex) => s + Number(ex.amount || 0), 0);
+        day.revenue = Number(rev.toFixed(2));
+        day.expensesTotal = Number(exp.toFixed(2));
+        day.net = Number((rev - exp).toFixed(2));
+        day.editedBy = getCurrentActorName();
+        day.editedAt = Date.now();
+      }
+
+      const btnClearActLog = document.getElementById('btn-clear-action-log');
+      if (btnClearActLog) {
+        btnClearActLog.addEventListener('click', () => {
+          if (ui.role !== 'admin') return;
+          openConfirm('مسح سجل الأكشن', 'متأكد إنك عايز تمسح سجل الأكشن بالكامل؟', () => {
+            state.actionLog = [];
+            persistState(['actionLog']);
+            renderActionLog();
+            showToast('تم مسح سجل الأكشن');
+          });
+        });
+      }
+
       document.getElementById('archives-list').addEventListener('click', (e) => {
+        const canEditArch = ui.role === 'admin' || can('editArchive');
+        const editSessBtn = e.target.closest('button[data-arch-edit-sess]');
+        if (editSessBtn && canEditArch) {
+          const [aid, sid] = editSessBtn.dataset.archEditSess.split('||');
+          const day = (state.archives || []).find((a) => a.id === aid);
+          const rec = day && (day.sessions || []).find((r) => r.id === sid);
+          if (!day || !rec) return;
+          const raw = prompt(`تعديل قيمة جلسة ${rec.deviceName} في أرشيف ${day.date}:`, String(Number(rec.totalCost || 0).toFixed(2)));
+          if (raw === null) return;
+          const nv = Number(raw);
+          if (!Number.isFinite(nv) || nv < 0) { showToast('اكتب مبلغ صحيح'); return; }
+          rec.totalCost = Number(nv.toFixed(2));
+          recalcArchiveDay(day);
+          logAction('تعديل أرشيف', `يوم ${day.date} • ${rec.deviceName} → ${rec.totalCost.toFixed(2)} ج.م`);
+          persistState(['archives', 'actionLog']);
+          renderArchives();
+          showToast('تم تعديل الجلسة في الأرشيف ✓');
+          return;
+        }
+        const delSessBtn = e.target.closest('button[data-arch-del-sess]');
+        if (delSessBtn && canEditArch) {
+          const [aid, sid] = delSessBtn.dataset.archDelSess.split('||');
+          const day = (state.archives || []).find((a) => a.id === aid);
+          const rec = day && (day.sessions || []).find((r) => r.id === sid);
+          if (!day || !rec) return;
+          openConfirm('حذف جلسة من الأرشيف', `متأكد من حذف جلسة ${rec.deviceName} (${Number(rec.totalCost).toFixed(2)} ج) من يوم ${day.date}؟`, () => {
+            day.sessions = (day.sessions || []).filter((r) => r.id !== sid);
+            recalcArchiveDay(day);
+            logAction('حذف جلسة من أرشيف', `يوم ${day.date} • ${rec.deviceName} (${Number(rec.totalCost).toFixed(2)} ج.م)`);
+            persistState(['archives', 'actionLog']);
+            renderArchives();
+            showToast('تم حذف الجلسة وإعادة حساب اليوم');
+          });
+          return;
+        }
+        const delExpBtn = e.target.closest('button[data-arch-del-exp]');
+        if (delExpBtn && canEditArch) {
+          const [aid, idxStr] = delExpBtn.dataset.archDelExp.split('||');
+          const idx = Number(idxStr);
+          const day = (state.archives || []).find((a) => a.id === aid);
+          if (!day || !Array.isArray(day.expenses) || !day.expenses[idx]) return;
+          const removed = day.expenses[idx];
+          openConfirm('حذف مصروف من الأرشيف', `حذف "${removed.title}" (${Number(removed.amount).toFixed(2)} ج) من يوم ${day.date}؟`, () => {
+            day.expenses.splice(idx, 1);
+            recalcArchiveDay(day);
+            logAction('حذف مصروف من أرشيف', `يوم ${day.date} • ${removed.title} (${Number(removed.amount).toFixed(2)} ج.م)`);
+            persistState(['archives', 'actionLog']);
+            renderArchives();
+            showToast('تم حذف المصروف وإعادة حساب اليوم');
+          });
+          return;
+        }
+        const addExpBtn = e.target.closest('button[data-arch-add-exp]');
+        if (addExpBtn && canEditArch) {
+          const aid = addExpBtn.dataset.archAddExp;
+          const day = (state.archives || []).find((a) => a.id === aid);
+          if (!day) return;
+          const tEl = document.querySelector(`input[data-arch-exp-title="${aid}"]`);
+          const aEl = document.querySelector(`input[data-arch-exp-amt="${aid}"]`);
+          const title = (tEl ? tEl.value : '').trim();
+          const amount = Number(aEl ? aEl.value : 0);
+          if (!title || !Number.isFinite(amount) || amount <= 0) { showToast('اكتب بيان ومبلغ صحيح'); return; }
+          if (!Array.isArray(day.expenses)) day.expenses = [];
+          day.expenses.push({ title, amount: Number(amount.toFixed(2)), createdAt: Date.now(), addedBy: getCurrentActorName() });
+          recalcArchiveDay(day);
+          logAction('إضافة مصروف لأرشيف', `يوم ${day.date} • ${title} (-${amount.toFixed(2)} ج.م)`);
+          persistState(['archives', 'actionLog']);
+          renderArchives();
+          showToast('تمت إضافة المصروف لليوم في الأرشيف ✓');
+          return;
+        }
         const delBtn = e.target.closest('button[data-del-archive]');
         if (delBtn) {
           const aid = delBtn.dataset.delArchive;
