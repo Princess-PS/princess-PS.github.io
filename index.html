@@ -1153,6 +1153,25 @@
         }).catch(() => {});
       }
 
+      const IDLE_LOGOUT_MS = 60 * 1000;
+      let lastActivityTs = Date.now();
+      function markUserActivity() { lastActivityTs = Date.now(); }
+      ['click', 'keydown', 'touchstart', 'pointerdown', 'scroll'].forEach((ev) => {
+        document.addEventListener(ev, markUserActivity, { passive: true });
+      });
+      setInterval(() => {
+        if (ui.role !== 'admin' && ui.role !== 'user') return;
+        if (Date.now() - lastActivityTs >= IDLE_LOGOUT_MS) {
+          releaseOperatorSlot();
+          ui.role = 'locked';
+          ui.currentUser = null;
+          ui.loginTarget = 'any';
+          closeRoleModal();
+          renderAll();
+          showToast('تم تسجيل الخروج تلقائياً لعدم وجود نشاط لمدة دقيقة');
+        }
+      }, 5000);
+
       setInterval(() => forceServerSync(true), SYNC_INTERVAL_MS);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && Date.now() - lastWakeSyncTs > 4000) {
@@ -1705,6 +1724,7 @@
           qr: can('viewQr'),
           feedback: can('viewFeedback'),
           history: can('viewFullHistory') || can('viewArchives') || can('archiveDay') || can('addExpense'),
+          actions: can('viewActionLog'),
           settings: can('manageSettings')
         };
         if (ui.role === 'admin' && ui.activeTab === 'staff_log') ui.activeTab = 'history';
@@ -1713,6 +1733,7 @@
           else if (allowed.history) ui.activeTab = 'history';
           else if (allowed.staff_log) ui.activeTab = 'staff_log';
           else if (allowed.qr) ui.activeTab = 'qr';
+          else if (allowed.actions) ui.activeTab = 'actions';
           else if (allowed.settings) ui.activeTab = 'settings';
         }
       }
@@ -2855,6 +2876,7 @@
         else if (ui.activeTab === 'qr') renderQrCodes();
         else if (ui.activeTab === 'history') renderHistory();
         else if (ui.activeTab === 'feedback') renderFeedbackTab();
+        else if (ui.activeTab === 'actions') renderActionLog();
         else if (ui.activeTab === 'settings') renderSettings();
       }
 
@@ -2933,6 +2955,7 @@
           const matchedUser = users.find((u) => String(u.pin) === val);
           if (matchedUser) {
             if (!claimOperatorSlot(matchedUser.name, Boolean(matchedUser.perms && matchedUser.perms.overrideOperator))) return;
+            lastActivityTs = Date.now();
             ui.role = 'user';
             ui.currentUser = matchedUser;
             recordUserLogin(matchedUser.id, matchedUser.name);
@@ -3367,6 +3390,7 @@
 
         if (val === adminPin) {
           if (!claimOperatorSlot('Master', true)) return;
+          lastActivityTs = Date.now();
           ui.role = 'admin';
           ui.currentUser = null;
           ui.activeTab = 'devices';
@@ -3382,6 +3406,7 @@
           const matchedUser = users.find((u) => String(u.pin) === val);
           if (matchedUser) {
             if (!claimOperatorSlot(matchedUser.name, Boolean(matchedUser.perms && matchedUser.perms.overrideOperator))) return;
+            lastActivityTs = Date.now();
             ui.role = 'user';
             ui.currentUser = matchedUser;
             recordUserLogin(matchedUser.id, matchedUser.name);
