@@ -219,6 +219,12 @@
         </div>
 
         <div class="space-y-3">
+          <div id="login-user-wrap" class="space-y-1 text-right">
+            <label for="login-user-select" class="block text-xs font-bold text-slate-300">اليوزر <span class="text-[11px] font-normal text-slate-400">(للموظفين — المالك يكتب الباسوورد مباشرة)</span></label>
+            <select id="login-user-select" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-blue-500">
+              <option value="">— اختر اليوزر —</option>
+            </select>
+          </div>
           <input id="login-pin-input" type="password" inputmode="numeric" maxlength="8" dir="ltr" placeholder="••••" class="w-full text-center tracking-widest text-2xl font-extrabold num rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 text-white focus:outline-none focus:border-blue-500" />
           <p id="login-pin-error" class="hidden text-center text-xs font-bold text-rose-400">الباسوورد غير صحيح، حاول تاني.</p>
           <button id="btn-login-submit" type="button" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-extrabold transition">دخول</button>
@@ -2807,15 +2813,33 @@
       function renderLoginScreen() {
         const title = document.getElementById('login-title');
         const sub = document.getElementById('login-subtitle');
+        const userWrap = document.getElementById('login-user-wrap');
+        const userSel = document.getElementById('login-user-select');
         if (ui.loginTarget === 'staff') {
           title.textContent = 'دخول الموظف / الكاشير';
-          sub.textContent = 'اكتب باسوورد الموظف لفتح شاشة الأجهزة والمصاريف';
+          sub.textContent = 'اختر اسمك من القائمة واكتب الباسوورد';
         } else if (ui.loginTarget === 'admin') {
           title.textContent = 'دخول Master / الأدمن';
           sub.textContent = 'اكتب باسوورد Master لفتح لوحة التحكم الكاملة';
         } else {
           title.textContent = 'Princess PS';
-          sub.textContent = 'اكتب الباسوورد للدخول (مالك أو موظف)';
+          sub.textContent = 'المالك يكتب الباسوورد مباشرة • الموظف يختار اليوزر أولاً';
+        }
+        if (userWrap && userSel) {
+          userWrap.classList.toggle('hidden', ui.loginTarget === 'admin');
+          const prevVal = userSel.value;
+          const staffUsers = (Array.isArray(state.users) ? state.users : []).filter(
+            (u) => u && u.name && String(u.name).trim().toLowerCase() !== 'master'
+          );
+          userSel.innerHTML = '<option value="">— اختر اليوزر —</option>' +
+            staffUsers.map((u) => {
+              const safeName = String(u.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+              const safeId = String(u.id).replace(/"/g, '&quot;');
+              return `<option value="${safeId}">${safeName}</option>`;
+            }).join('');
+          if (prevVal && staffUsers.some((u) => String(u.id) === String(prevVal))) {
+            userSel.value = prevVal;
+          }
         }
       }
 
@@ -3384,8 +3408,10 @@
       // Login screen handlers (auto-detects Master PIN or ANY custom user PIN!)
       function handleLoginSubmit() {
         const input = document.getElementById('login-pin-input');
+        const userSel = document.getElementById('login-user-select');
         const err = document.getElementById('login-pin-error');
         const val = input.value.trim();
+        const selectedUserId = userSel ? userSel.value : '';
         const adminPin = String(state.settings.pin);
 
         if (val === adminPin) {
@@ -3395,6 +3421,7 @@
           ui.currentUser = null;
           ui.activeTab = 'devices';
           input.value = '';
+          if (userSel) userSel.value = '';
           err.classList.add('hidden');
           renderAll();
           showToast('تم الدخول بحساب Master');
@@ -3402,8 +3429,17 @@
         }
 
         if (ui.loginTarget !== 'admin') {
+          if (!selectedUserId) {
+            err.textContent = 'اختر اليوزر أولاً أو اكتب باسوورد المالك (Master).';
+            err.classList.remove('hidden');
+            return;
+          }
           const users = Array.isArray(state.users) ? state.users : [];
-          const matchedUser = users.find((u) => String(u.pin) === val);
+          const matchedUser = users.find(
+            (u) => String(u.id) === String(selectedUserId)
+              && String(u.name || '').trim().toLowerCase() !== 'master'
+              && String(u.pin) === val
+          );
           if (matchedUser) {
             if (!claimOperatorSlot(matchedUser.name, Boolean(matchedUser.perms && matchedUser.perms.overrideOperator))) return;
             lastActivityTs = Date.now();
@@ -3412,12 +3448,14 @@
             recordUserLogin(matchedUser.id, matchedUser.name);
             ui.activeTab = 'devices';
             input.value = '';
+            if (userSel) userSel.value = '';
             err.classList.add('hidden');
             renderAll();
             showToast(`أهلاً ${matchedUser.name}`);
             return;
           }
         }
+        err.textContent = 'الباسوورد غير صحيح، حاول تاني.';
         err.classList.remove('hidden');
       }
 
