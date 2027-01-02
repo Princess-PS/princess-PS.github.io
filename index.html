@@ -1004,6 +1004,172 @@
         } catch (e) {}
       }
 
+      let serverOffsetMs = 0;
+      let hasServerClock = false;
+      let clockSyncInFlight = false;
+      let pendingErrorRetry = null;
+      let lastErrorSig = '';
+      let lastErrorAt = 0;
+
+      function getServerNow() {
+        return Date.now() + serverOffsetMs;
+      }
+
+      function setOfflineOverlayVisible(show) {
+        const ov = document.getElementById('offline-overlay');
+        if (!ov) return;
+        ov.classList.toggle('hidden', !show);
+      }
+
+      function describeFirebaseError(err) {
+        const code = (err && err.code) ? String(err.code) : '';
+        if (!navigator.onLine || code === 'unavailable') return 'انقطاع الاتصال بالسيرفر (تأكد من الإنترنت)';
+        if (code === 'permission-denied') return 'صلاحية Firebase مرفوضة — راجع قواعد الأمان';
+        if (code === 'aborted' || code === 'failed-precondition') return 'تعارض لحظي مع جهاز تاني — جرّب إعادة المحاولة';
+        if (code === 'deadline-exceeded') return 'النت بطيء جداً وانتهت مهلة الحفظ';
+        if (code === 'resource-exhausted') return 'تم تجاوز حصة Firebase المجانية أو حجم المستند';
+        if (code === 'invalid-argument') return 'بيانات غير صالحة مرسلة للسيرفر';
+        return (err && err.message) ? String(err.message) : 'خطأ غير متوقع أثناء الحفظ';
+      }
+
+      function showErrorReportModal(opts = {}) {
+        const modal = document.getElementById('error-report-modal');
+        if (!modal) return;
+        const code = String(opts.code || 'ERR-UNKNOWN');
+        const action = String(opts.action || 'خطأ عام');
+        const reason = String(opts.reason || 'حدث خطأ غير متوقع');
+        const tech = String(opts.tech || '');
+        const sig = `${code}|${action}|${tech.slice(0, 80)}`;
+        const nowLocal = Date.now();
+        if (!opts.force && sig === lastErrorSig && (nowLocal - lastErrorAt) < 4000) return;
+        lastErrorSig = sig;
+        lastErrorAt = nowLocal;
+
+        document.getElementById('err-modal-title').textContent = String(opts.title || 'تعذّر إتمام العملية');
+        document.getElementById('err-modal-code').textContent = code;
+        document.getElementById('err-modal-action').textContent = action;
+        document.getElementById('err-modal-actor').textContent = typeof getCurrentActorName === 'function' ? getCurrentActorName() : '—';
+        document.getElementById('err-modal-time').textContent = typeof formatTime === 'function' ? formatTime(getServerNow()) : new Date().toLocaleTimeString('ar-EG');
+        document.getElementById('err-modal-reason').textContent = reason;
+        document.getElementById('err-modal-tech').textContent = tech;
+
+        const sBox = document.getElementById('err-modal-session-box');
+        const sDet = document.getElementById('err-modal-session-details');
+        if (opts.session && typeof opts.session === 'object') {
+          const s = opts.session;
+          const rows = [];
+          if (s.deviceName) rows.push(`<div class="flex justify-between gap-2"><span class="text-slate-400">الجهاز:</span><span class="font-bold text-white">${escapeHtml(s.deviceName)}</span></div>`);
+          if (s.openedBy) rows.push(`<div class="flex justify-between gap-2"><span class="text-slate-400">فتحه:</span><span class="font-bold">${escapeHtml(s.openedBy)}</span></div>`);
+          if (s.closedBy) rows.push(`<div class="flex justify-between gap-2"><span class="text-slate-400">قفله:</span><span class="font-bold">${escapeHtml(s.closedBy)}</span></div>`);
+          if (s.startedAt) rows.push(`<div class="flex justify-between gap-2"><span class="text-slate-400">وقت البداية:</span><span class="font-bold num">${formatTime(s.startedAt)}</span></div>`);
+          if (s.endedAt) rows.push(`<div class="flex justify-between gap-2"><span class="text-slate-400">وقت القفل:</span><span class="font-bold num">${formatTime(s.endedAt)}</span></div>`);
+          if (s.totalMs != null && s.totalMs > 0) rows.push(`<div class="flex justify-between gap-2"><span class="text-slate-400">المدة:</span><span class="font-bold num">${formatDuration(s.totalMs)}</span></div>`);
+          if (s.totalCost != null) rows.push(`<div class="flex justify-between gap-2 pt-1 border-t border-emerald-500/20 text-sm"><span class="text-emerald-200 font-bold">المبلغ:</span><span class="font-extrabold text-emerald-400 num">${Number(s.totalCost).toFixed(2)} ج.م</span></div>`);
+          sDet.innerHTML = rows.join('');
+          sBox.classList.remove('hidden');
+        } else {
+          sDet.innerHTML = '';
+          sBox.classList.add('hidden');
+        }
+
+        const retryBtn = document.getElementById('btn-err-retry');
+        if (typeof opts.onRetry === 'function') {
+          pendingErrorRetry = opts.onRetry;
+          retryBtn.classList.remove('hidden');
+        } else {
+          pendingErrorRetry = null;
+          retryBtn.classList.add('hidden');
+        }
+
+        modal.classList.remove('hidden');
+      }
+
+      async function syncServerClock() {
+        if (!loungeDocRef || clockSyncInFlight || !navigator.onLine) return;
+        if (typeof window.firebase === 'undefined' || !window.firebase.firestore || !window.firebase.firestore.FieldValue) return;
+        clockSyncInFlight = true;
+        try {
+          const t0 = Date.now();
+          await loungeDocRef.update({
+            _clockPing: window.firebase.firestore.FieldValue.serverTimestamp()
+          });
+          const doc = await loungeDocRef.get({ source: 'server' });
+          const t1 = Date.now();
+          if (doc.exists) {
+            const d = doc.data();
+            if (d && d._clockPing && typeof d._clockPing.toMillis === 'function') {
+              const srvMs = d._clockPing.toMillis();
+              const midLocal = Math.round((t0 + t1) / 2);
+              serverOffsetMs = srvMs - midLocal;
+              hasServerClock = true;
+            }
+          }
+        } catch (e) {
+          // silently fall back to local offset until next sync
+        } finally {
+          clockSyncInFlight = false;
+        }
+      }
+
+      async function runLoungeTransaction(actionLabel, sessionSnapshot, mutatorFn, onSuccess) {
+        if (!navigator.onLine) {
+          setCloudBadge('local');
+          setOfflineOverlayVisible(true);
+          showErrorReportModal({
+            force: true,
+            code: 'ERR-OFFLINE',
+            action: actionLabel,
+            reason: 'لا يوجد اتصال بالإنترنت — لم يتم الحفظ على السيرفر.',
+            session: sessionSnapshot,
+            onRetry: () => runLoungeTransaction(actionLabel, sessionSnapshot, mutatorFn, onSuccess)
+          });
+          return false;
+        }
+        if (!db || !loungeDocRef) {
+          showErrorReportModal({
+            force: true,
+            code: 'ERR-FB-INIT',
+            action: actionLabel,
+            reason: 'الاتصال بقاعدة البيانات غير مهيأ — أعد تحميل الصفحة.',
+            session: sessionSnapshot
+          });
+          return false;
+        }
+        try {
+          let txResult = null;
+          await db.runTransaction(async (tx) => {
+            const doc = await tx.get(loungeDocRef);
+            const cur = doc.exists ? doc.data() : { ...state };
+            const now = getServerNow();
+            const patch = mutatorFn(cur, now);
+            if (!patch) { txResult = { skipped: true }; return; }
+            patch.updatedAt = now;
+            if (doc.exists) {
+              tx.update(loungeDocRef, patch);
+            } else {
+              tx.set(loungeDocRef, { ...cur, ...patch }, { merge: true });
+            }
+            txResult = { skipped: false, patch, now };
+          });
+          if (txResult && txResult.skipped) return false;
+          setCloudBadge('live');
+          if (typeof onSuccess === 'function') onSuccess(txResult);
+          return true;
+        } catch (err) {
+          const code = (err && err.code) ? `ERR-FB-${err.code}` : 'ERR-FB-TX';
+          showErrorReportModal({
+            force: true,
+            code,
+            action: actionLabel,
+            reason: describeFirebaseError(err),
+            tech: (err && (err.message || String(err))) || '',
+            session: sessionSnapshot,
+            onRetry: () => runLoungeTransaction(actionLabel, sessionSnapshot, mutatorFn, onSuccess)
+          });
+          return false;
+        }
+      }
+
       function setCloudBadge(mode) {
         const badge = document.getElementById('cloud-status-badge');
         if (!badge) return;
@@ -1011,10 +1177,11 @@
           cloudConnected = true;
           badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shrink-0';
           badge.textContent = 'متصل مباشر ●';
+          setOfflineOverlayVisible(false);
         } else if (mode === 'local') {
           cloudConnected = false;
           badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/40 shrink-0';
-          badge.textContent = 'وضع محلي';
+          badge.textContent = 'غير متصل ●';
         }
       }
 
@@ -1031,23 +1198,41 @@
           loungeDocRef = db.collection('lounge').doc('main');
 
           loungeDocRef.onSnapshot(
+            { includeMetadataChanges: true },
             (doc) => {
-              setCloudBadge('live');
+              const fromCache = Boolean(doc.metadata && doc.metadata.fromCache);
+              const isReallyLive = navigator.onLine && !fromCache;
+              if (isReallyLive) {
+                setCloudBadge('live');
+                if (!hasServerClock) syncServerClock();
+              } else {
+                setCloudBadge('local');
+                setOfflineOverlayVisible(true);
+              }
               if (doc.exists) {
                 cloudHasDoc = true;
                 applyIncomingLoungeData(doc.data());
-              } else {
+              } else if (isReallyLive) {
                 // First time ever: seed Firestore with initial 6 devices & settings
                 if (!ui.qrStrictMode) {
                   loungeDocRef.set({
                     ...state,
-                    updatedAt: Date.now()
+                    updatedAt: getServerNow()
                   }).catch(() => {});
                 }
               }
             },
-            () => {
+            (err) => {
               setCloudBadge('local');
+              setOfflineOverlayVisible(true);
+              if (err && err.code && err.code !== 'unavailable') {
+                showErrorReportModal({
+                  code: `ERR-FB-${err.code}`,
+                  action: 'مزامنة البيانات',
+                  reason: describeFirebaseError(err),
+                  tech: err.message || ''
+                });
+              }
             }
           );
         } catch (e) {
@@ -1156,6 +1341,11 @@
       }
 
       function forceServerSync(sendPulse = false) {
+        if (!navigator.onLine) {
+          setCloudBadge('local');
+          setOfflineOverlayVisible(true);
+          return;
+        }
         if (!loungeDocRef) return;
         lastWakeSyncTs = Date.now();
         loungeDocRef.get({ source: 'server' }).then((doc) => {
@@ -1164,9 +1354,21 @@
             cloudHasDoc = true;
             applyIncomingLoungeData(doc.data());
           }
+          if (!hasServerClock) syncServerClock();
           if (sendPulse) sendOperatorHeartbeat();
-        }).catch(() => {});
+        }).catch(() => {
+          setCloudBadge('local');
+          setOfflineOverlayVisible(true);
+        });
       }
+
+      window.addEventListener('offline', () => {
+        setCloudBadge('local');
+        setOfflineOverlayVisible(true);
+      });
+      window.addEventListener('online', () => {
+        forceServerSync(true);
+      });
 
       const IDLE_LOGOUT_MS = 60 * 1000;
       let lastActivityTs = Date.now();
@@ -1199,26 +1401,43 @@
         }
       });
 
-      function persistState(onlyKeys) {
+      function persistState(onlyKeys, actionLabel) {
         saveLocalBackup();
         if (!loungeDocRef) return;
-        const ts = Date.now();
+        if (!navigator.onLine) {
+          setCloudBadge('local');
+          setOfflineOverlayVisible(true);
+          showErrorReportModal({
+            code: 'ERR-OFFLINE',
+            action: actionLabel || (Array.isArray(onlyKeys) ? `حفظ (${onlyKeys.join(', ')})` : 'حفظ البيانات'),
+            reason: 'لا يوجد اتصال بالإنترنت — لم يتم الحفظ على السيرفر.'
+          });
+          return;
+        }
+        const ts = getServerNow();
         lastCloudUpdatedAt = ts;
+        const handleSaveErr = (err) => {
+          setCloudBadge('local');
+          if (!navigator.onLine || (err && err.code === 'unavailable')) setOfflineOverlayVisible(true);
+          showErrorReportModal({
+            code: (err && err.code) ? `ERR-FB-${err.code}` : 'ERR-FB-WRITE',
+            action: actionLabel || (Array.isArray(onlyKeys) ? `حفظ (${onlyKeys.join(', ')})` : 'حفظ البيانات'),
+            reason: describeFirebaseError(err),
+            tech: (err && (err.message || String(err))) || '',
+            onRetry: () => persistState(onlyKeys, actionLabel)
+          });
+        };
         if (cloudHasDoc && Array.isArray(onlyKeys) && onlyKeys.length > 0) {
           const patch = { updatedAt: ts };
           onlyKeys.forEach((k) => { patch[k] = state[k]; });
           loungeDocRef.update(patch).catch(() => {
-            loungeDocRef.set(patch, { merge: true }).catch(() => {
-              setCloudBadge('local');
-            });
+            loungeDocRef.set(patch, { merge: true }).catch(handleSaveErr);
           });
         } else {
           loungeDocRef.set({
             ...state,
             updatedAt: ts
-          }, { merge: true }).catch(() => {
-            setCloudBadge('local');
-          });
+          }, { merge: true }).catch(handleSaveErr);
         }
       }
 
@@ -1227,7 +1446,7 @@
         if (!Array.isArray(state.actionLog)) state.actionLog = [];
         state.actionLog.unshift({
           id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          at: Date.now(),
+          at: getServerNow(),
           actor: getCurrentActorName(),
           action: String(action || ''),
           details: String(details || '')
@@ -1309,7 +1528,8 @@
         try {
           return new Date(ts).toLocaleTimeString('ar-EG', {
             hour: '2-digit',
-            minute: '2-digit'
+            minute: '2-digit',
+            timeZone: 'Africa/Cairo'
           });
         } catch (e) {
           return new Date(ts).toTimeString().slice(0, 5);
@@ -1324,7 +1544,7 @@
         return Math.round(amount / step) * step;
       }
 
-      function getDeviceTotals(dev, nowMs = Date.now()) {
+      function getDeviceTotals(dev, nowMs = getServerNow()) {
         const rates = getRatesForDevice(dev);
         let singleMs = dev.accruedSingleMs || 0;
         let multiMs = dev.accruedMultiMs || 0;
@@ -1393,22 +1613,45 @@
           );
           return;
         }
-        const now = Date.now();
-        dev.status = 'running';
-        dev.mode = mode;
-        dev.startedAt = now;
-        dev.segmentStartedAt = now;
-        dev.accruedSingleMs = 0;
-        dev.accruedMultiMs = 0;
-        dev.carriedCost = 0;
-        dev.carriedFrom = null;
-        dev.tvPower = 'on';
-        dev.reservation = null;
-        dev.openedBy = getCurrentActorName();
-        logAction('فتح جهاز', `${dev.label} - ${dev.name} • ${mode === 'single' ? 'فردي' : 'مالتي'}`);
-        persistState(['devices', 'actionLog']);
-        renderAll();
-        showToast(`بدأ وقت ${dev.label} - ${dev.name} (${mode === 'single' ? 'فردي' : 'مالتي'})`);
+        const actor = getCurrentActorName();
+        const modeLabel = mode === 'single' ? 'فردي' : 'مالتي';
+        const previewNow = getServerNow();
+        runLoungeTransaction(
+          `فتح ${dev.name}`,
+          { deviceName: `${dev.label} • ${dev.name}`, openedBy: actor, startedAt: previewNow },
+          (cur, now) => {
+            const devices = Array.isArray(cur.devices) ? cur.devices.map((d) => ({ ...d })) : [];
+            const target = devices.find((d) => d.id === id);
+            if (!target) return null;
+            target.status = 'running';
+            target.mode = mode;
+            target.startedAt = now;
+            target.segmentStartedAt = now;
+            target.accruedSingleMs = 0;
+            target.accruedMultiMs = 0;
+            target.carriedCost = 0;
+            target.carriedFrom = null;
+            target.tvPower = 'on';
+            target.reservation = null;
+            target.openedBy = actor;
+            const actionLog = Array.isArray(cur.actionLog) ? [...cur.actionLog] : [];
+            actionLog.unshift({
+              id: `act-${now}-${Math.random().toString(36).slice(2, 6)}`,
+              at: now,
+              actor,
+              action: 'فتح جهاز',
+              details: `${target.label} - ${target.name} • ${modeLabel}`
+            });
+            return { devices, actionLog: actionLog.slice(0, MAX_ACTION_LOG) };
+          },
+          (res) => {
+            state.devices = res.patch.devices;
+            state.actionLog = res.patch.actionLog;
+            saveLocalBackup();
+            renderAll();
+            showToast(`بدأ وقت ${dev.label} - ${dev.name} (${modeLabel})`);
+          }
+        );
       }
 
       function commitRunningSegment(dev, now) {
@@ -1423,7 +1666,7 @@
       function togglePauseDevice(id) {
         const dev = state.devices.find((d) => d.id === id);
         if (!dev || dev.status === 'free') return;
-        const now = Date.now();
+        const now = getServerNow();
         if (dev.status === 'running') {
           commitRunningSegment(dev, now);
           dev.status = 'paused';
@@ -1440,7 +1683,7 @@
       function switchMode(id, targetMode) {
         const dev = state.devices.find((d) => d.id === id);
         if (!dev || dev.status === 'free' || dev.mode === targetMode) return;
-        const now = Date.now();
+        const now = getServerNow();
         if (dev.status === 'running') {
           commitRunningSegment(dev, now);
           dev.segmentStartedAt = now;
@@ -1489,52 +1732,76 @@
           return;
         }
 
-        const now = Date.now();
-        commitRunningSegment(srcDev, now);
-        const wasRunning = srcDev.status === 'running';
+        const actor = getCurrentActorName();
         const sameType = srcDev.type === dstDev.type;
-        const fromChain = srcDev.carriedFrom ? `${srcDev.carriedFrom} ← ${srcDev.name}` : srcDev.name;
-
-        dstDev.status = srcDev.status;
-        dstDev.mode = srcDev.mode;
-        dstDev.startedAt = srcDev.startedAt;
-        dstDev.openedBy = srcDev.openedBy || getCurrentActorName();
-        dstDev.segmentStartedAt = wasRunning ? now : null;
-        dstDev.reservation = null;
-        dstDev.tvPower = 'on';
-
-        if (sameType) {
-          dstDev.accruedSingleMs = srcDev.accruedSingleMs || 0;
-          dstDev.accruedMultiMs = srcDev.accruedMultiMs || 0;
-          dstDev.carriedCost = Number(srcDev.carriedCost || 0);
-          dstDev.carriedFrom = fromChain;
-        } else {
-          const srcTotals = getDeviceTotals(srcDev, now);
-          dstDev.accruedSingleMs = 0;
-          dstDev.accruedMultiMs = 0;
-          dstDev.carriedCost = srcTotals.rawTotal;
-          dstDev.carriedFrom = fromChain;
-        }
-
-        // Reset source device
-        srcDev.status = 'free';
-        srcDev.startedAt = null;
-        srcDev.segmentStartedAt = null;
-        srcDev.accruedSingleMs = 0;
-        srcDev.accruedMultiMs = 0;
-        srcDev.carriedCost = 0;
-        srcDev.carriedFrom = null;
-        srcDev.openedBy = null;
-        logAction('نقل جلسة', `من ${srcDev.name} إلى ${dstDev.name}`);
-        srcDev.tvPower = 'off';
-
+        const previewTotals = getDeviceTotals(srcDev, getServerNow());
         closeTransferModal();
-        persistState(['devices', 'actionLog']);
-        renderAll();
-        showToast(
-          sameType
-            ? `تم نقل الجلسة من ${srcDev.name} إلى ${dstDev.name}`
-            : `تم نقل الجلسة من ${srcDev.name} (${srcDev.label}) إلى ${dstDev.name} (${dstDev.label}) وحساب الوقت الجديد بسعر ${dstDev.label}`
+        runLoungeTransaction(
+          `نقل جلسة من ${srcDev.name} إلى ${dstDev.name}`,
+          {
+            deviceName: `${srcDev.name} ← ${dstDev.name}`,
+            openedBy: srcDev.openedBy || actor,
+            startedAt: srcDev.startedAt,
+            totalMs: previewTotals.totalMs,
+            totalCost: previewTotals.totalCost
+          },
+          (cur, now) => {
+            const devices = Array.isArray(cur.devices) ? cur.devices.map((d) => ({ ...d })) : [];
+            const s = devices.find((d) => d.id === fromId);
+            const t = devices.find((d) => d.id === toId);
+            if (!s || !t || s.status === 'free' || t.status !== 'free') return null;
+            commitRunningSegment(s, now);
+            const wasRunning = s.status === 'running';
+            const fromChain = s.carriedFrom ? `${s.carriedFrom} ← ${s.name}` : s.name;
+            t.status = s.status;
+            t.mode = s.mode;
+            t.startedAt = s.startedAt;
+            t.openedBy = s.openedBy || actor;
+            t.segmentStartedAt = wasRunning ? now : null;
+            t.reservation = null;
+            t.tvPower = 'on';
+            if (s.type === t.type) {
+              t.accruedSingleMs = s.accruedSingleMs || 0;
+              t.accruedMultiMs = s.accruedMultiMs || 0;
+              t.carriedCost = Number(s.carriedCost || 0);
+              t.carriedFrom = fromChain;
+            } else {
+              const st = getDeviceTotals(s, now);
+              t.accruedSingleMs = 0;
+              t.accruedMultiMs = 0;
+              t.carriedCost = st.rawTotal;
+              t.carriedFrom = fromChain;
+            }
+            s.status = 'free';
+            s.startedAt = null;
+            s.segmentStartedAt = null;
+            s.accruedSingleMs = 0;
+            s.accruedMultiMs = 0;
+            s.carriedCost = 0;
+            s.carriedFrom = null;
+            s.openedBy = null;
+            s.tvPower = 'off';
+            const actionLog = Array.isArray(cur.actionLog) ? [...cur.actionLog] : [];
+            actionLog.unshift({
+              id: `act-${now}-${Math.random().toString(36).slice(2, 6)}`,
+              at: now,
+              actor,
+              action: 'نقل جلسة',
+              details: `من ${s.name} إلى ${t.name}`
+            });
+            return { devices, actionLog: actionLog.slice(0, MAX_ACTION_LOG) };
+          },
+          (res) => {
+            state.devices = res.patch.devices;
+            state.actionLog = res.patch.actionLog;
+            saveLocalBackup();
+            renderAll();
+            showToast(
+              sameType
+                ? `تم نقل الجلسة من ${srcDev.name} إلى ${dstDev.name}`
+                : `تم نقل الجلسة من ${srcDev.name} (${srcDev.label}) إلى ${dstDev.name} (${dstDev.label}) وحساب الوقت الجديد بسعر ${dstDev.label}`
+            );
+          }
         );
       }
 
@@ -1586,57 +1853,88 @@
       async function closeSession(id, keepTvOn = false, bypassLongCheck = false) {
         const dev = state.devices.find((d) => d.id === id);
         if (!dev || dev.status === 'free') return;
-        const now = Date.now();
-        if (!bypassLongCheck) {
-          const previewTotals = getDeviceTotals(dev, now);
-          if (previewTotals.totalMs > 12 * 3600 * 1000) {
-            openConfirm(
-              'تنبيه: مدة الجلسة طويلة جداً!',
-              `الجلسة دي شغالة من ${formatDuration(previewTotals.totalMs)} والحساب ${Number(previewTotals.totalCost).toFixed(2)} ج.م — متأكد إنك عايز تقفلها؟`,
-              () => { closeSession(id, keepTvOn, true); }
-            );
-            return;
-          }
+        const previewNow = getServerNow();
+        const previewTotals = getDeviceTotals(dev, previewNow);
+        if (!bypassLongCheck && previewTotals.totalMs > 12 * 3600 * 1000) {
+          openConfirm(
+            'تنبيه: مدة الجلسة طويلة جداً!',
+            `الجلسة دي شغالة من ${formatDuration(previewTotals.totalMs)} والحساب ${Number(previewTotals.totalCost).toFixed(2)} ج.م — متأكد إنك عايز تقفلها؟`,
+            () => { closeSession(id, keepTvOn, true); }
+          );
+          return;
         }
-        commitRunningSegment(dev, now);
-        const totals = getDeviceTotals(dev, now);
 
-        const record = {
-          id: `${Date.now()}-${dev.id}`,
-          deviceId: dev.id,
-          deviceType: dev.label,
+        const actor = getCurrentActorName();
+        const snap = {
           deviceName: `${dev.label} • ${dev.name}`,
           openedBy: dev.openedBy || '—',
-          closedBy: getCurrentActorName(),
+          closedBy: actor,
           startedAt: dev.startedAt,
-          endedAt: now,
-          singleMs: totals.singleMs,
-          multiMs: totals.multiMs,
-          totalMs: totals.totalMs,
-          singleCost: totals.singleCost,
-          multiCost: totals.multiCost,
-          carriedCost: totals.carriedCost || 0,
-          carriedFrom: dev.carriedFrom || '',
-          totalCost: totals.totalCost
+          endedAt: previewNow,
+          totalMs: previewTotals.totalMs,
+          totalCost: previewTotals.totalCost
         };
-
-        state.history.unshift(record);
-        dev.status = 'free';
-        dev.startedAt = null;
-        dev.segmentStartedAt = null;
-        dev.accruedSingleMs = 0;
-        dev.accruedMultiMs = 0;
-        dev.carriedCost = 0;
-        dev.carriedFrom = null;
-        dev.openedBy = null;
-        dev.tvPower = keepTvOn ? 'on' : 'off';
-        logAction('قفل جهاز', `${record.deviceName} • ${formatDuration(record.totalMs)} • ${Number(record.totalCost).toFixed(2)} ج.م`);
-        persistState(['history', 'devices', 'actionLog']);
-        renderAll();
-
-        const hookRes = { sent: false };
-
-        openReceiptModal(record, hookRes);
+        let committedRecord = null;
+        const ok = await runLoungeTransaction(
+          `قفل ${dev.name}`,
+          snap,
+          (cur, now) => {
+            const devices = Array.isArray(cur.devices) ? cur.devices.map((d) => ({ ...d })) : [];
+            const target = devices.find((d) => d.id === id);
+            if (!target || target.status === 'free') return null;
+            commitRunningSegment(target, now);
+            const totals = getDeviceTotals(target, now);
+            const record = {
+              id: `${now}-${target.id}`,
+              deviceId: target.id,
+              deviceType: target.label,
+              deviceName: `${target.label} • ${target.name}`,
+              openedBy: target.openedBy || '—',
+              closedBy: actor,
+              startedAt: target.startedAt,
+              endedAt: now,
+              singleMs: totals.singleMs,
+              multiMs: totals.multiMs,
+              totalMs: totals.totalMs,
+              singleCost: totals.singleCost,
+              multiCost: totals.multiCost,
+              carriedCost: totals.carriedCost || 0,
+              carriedFrom: target.carriedFrom || '',
+              totalCost: totals.totalCost
+            };
+            committedRecord = record;
+            const history = Array.isArray(cur.history) ? [...cur.history] : [];
+            history.unshift(record);
+            target.status = 'free';
+            target.startedAt = null;
+            target.segmentStartedAt = null;
+            target.accruedSingleMs = 0;
+            target.accruedMultiMs = 0;
+            target.carriedCost = 0;
+            target.carriedFrom = null;
+            target.openedBy = null;
+            target.tvPower = keepTvOn ? 'on' : 'off';
+            const actionLog = Array.isArray(cur.actionLog) ? [...cur.actionLog] : [];
+            actionLog.unshift({
+              id: `act-${now}-${Math.random().toString(36).slice(2, 6)}`,
+              at: now,
+              actor,
+              action: 'قفل جهاز',
+              details: `${record.deviceName} • ${formatDuration(record.totalMs)} • ${Number(record.totalCost).toFixed(2)} ج.م`
+            });
+            return { history, devices, actionLog: actionLog.slice(0, MAX_ACTION_LOG) };
+          },
+          (res) => {
+            state.history = res.patch.history;
+            state.devices = res.patch.devices;
+            state.actionLog = res.patch.actionLog;
+            saveLocalBackup();
+            renderAll();
+          }
+        );
+        if (ok && committedRecord) {
+          openReceiptModal(committedRecord, { sent: false });
+        }
       }
 
       function addExpense(title, amount, addedBy) {
@@ -1645,7 +1943,7 @@
           title,
           amount,
           addedBy,
-          createdAt: Date.now()
+          createdAt: getServerNow()
         };
         state.expenses.unshift(entry);
         persistState(['expenses']);
@@ -2275,7 +2573,7 @@
           expList.innerHTML = state.expenses.map((ex) => `
             <div class="flex items-center justify-between gap-2 rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 text-xs sm:text-sm">
               <div class="min-w-0">
-                <span class="font-bold text-slate-200">${ex.title}</span>
+                <span class="font-bold text-slate-200">${escapeHtml(ex.title)}</span>
                 <span class="text-[11px] text-slate-500 mr-2">${formatTime(ex.createdAt)}${ex.addedBy ? ' • ' + ex.addedBy : ''}</span>
               </div>
               <div class="flex items-center gap-2 shrink-0">
@@ -2794,7 +3092,7 @@
       }
 
       function updateLiveNumbersOnly() {
-        const now = Date.now();
+        const now = getServerNow();
         let runningSum = 0;
         state.devices.forEach((dev) => {
           const totals = getDeviceTotals(dev, now);
@@ -3888,39 +4186,173 @@
           return;
         }
 
-        const now = Date.now();
-        dev.reservation = {
-          name,
-          phone,
-          createdAt: now,
-          expiresAt: now + 15 * 60 * 1000
-        };
-        if (!Array.isArray(state.feedback)) state.feedback = [];
-        state.feedback.unshift({
-          id: `res-${now}`,
-          deviceId: dev.id,
-          deviceName: dev.name,
-          deviceLabel: dev.label || '',
-          rating: 0,
-          note: `حجز جديد • الاسم: ${name} • تليفون: ${phone} (ينتهي خلال 15 دقيقة)`,
-          createdAt: now,
-          read: false
-        });
-        if (state.feedback.length > 200) state.feedback = state.feedback.slice(0, 200);
-        persistState(['devices', 'feedback']);
-        try { localStorage.setItem('princess_ps_last_res_at', String(now)); } catch (e) {}
+        const targetResId = pendingReserveDeviceId;
+        runLoungeTransaction(
+          `حجز زبون (${dev.name})`,
+          null,
+          (cur, now) => {
+            const devices = Array.isArray(cur.devices) ? cur.devices.map((d) => ({ ...d })) : [];
+            const t = devices.find((d) => d.id === targetResId);
+            if (!t || t.status !== 'free' || getActiveReservation(t)) return null;
+            t.reservation = {
+              name,
+              phone,
+              createdAt: now,
+              expiresAt: now + 15 * 60 * 1000
+            };
+            const feedback = Array.isArray(cur.feedback) ? [...cur.feedback] : [];
+            feedback.unshift({
+              id: `res-${now}`,
+              deviceId: t.id,
+              deviceName: t.name,
+              deviceLabel: t.label || '',
+              rating: 0,
+              note: `حجز جديد • الاسم: ${name} • تليفون: ${phone} (ينتهي خلال 15 دقيقة)`,
+              createdAt: now,
+              read: false
+            });
+            return { devices, feedback: feedback.slice(0, 200) };
+          },
+          (res) => {
+            state.devices = res.patch.devices;
+            state.feedback = res.patch.feedback;
+            saveLocalBackup();
+            try { localStorage.setItem('princess_ps_last_res_at', String(res.now)); } catch (e) {}
+            document.getElementById('reserve-modal').classList.add('hidden');
+            pendingReserveDeviceId = null;
+            renderStatusView();
+            showToast('تم الحجز بنجاح ✅ الحجز هيتلغى تلقائياً لو ما وصلتش خلال 10-15 دقيقة');
+          }
+        );
+      });
 
-        document.getElementById('reserve-modal').classList.add('hidden');
-        pendingReserveDeviceId = null;
-        renderStatusView();
-        showToast('تم الحجز بنجاح ✅ الحجز هيتلغى تلقائياً لو ما وصلتش خلال 10-15 دقيقة');
+      // Error modal & offline overlay buttons
+      document.getElementById('btn-err-close').addEventListener('click', () => {
+        pendingErrorRetry = null;
+        document.getElementById('error-report-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-err-retry').addEventListener('click', () => {
+        const fn = pendingErrorRetry;
+        pendingErrorRetry = null;
+        document.getElementById('error-report-modal').classList.add('hidden');
+        if (typeof fn === 'function') fn();
+      });
+      document.getElementById('btn-offline-retry').addEventListener('click', () => {
+        if (!navigator.onLine) {
+          showToast('لسه مفيش نت — تأكد من الشبكة وجرّب تاني');
+          return;
+        }
+        forceServerSync(true);
+      });
+
+      // Global JS & Promise error traps
+      window.addEventListener('error', (ev) => {
+        const msg = ev && ev.message ? String(ev.message) : 'خطأ برمجي غير متوقع';
+        if (msg === 'Script error.') return;
+        const loc = (ev && ev.lineno) ? `Line ${ev.lineno}:${ev.colno || 0}` : '';
+        showErrorReportModal({
+          code: 'ERR-JS',
+          action: 'خطأ برمجي في التطبيق',
+          reason: 'حدث خطأ أثناء تشغيل الصفحة — خُد سكرين وابعته لـ Master.',
+          tech: [msg, loc].filter(Boolean).join(' • ')
+        });
+      });
+      window.addEventListener('unhandledrejection', (ev) => {
+        const r = ev ? ev.reason : null;
+        const code = (r && r.code) ? `ERR-PROMISE-${r.code}` : 'ERR-PROMISE';
+        const tech = (r && (r.message || String(r))) || 'Unhandled promise rejection';
+        showErrorReportModal({
+          code,
+          action: 'عملية غير مكتملة (Async)',
+          reason: describeFirebaseError(r),
+          tech: String(tech).slice(0, 260)
+        });
       });
 
       // Init
+      if (!navigator.onLine) {
+        setCloudBadge('local');
+        setOfflineOverlayVisible(true);
+      }
       renderAll();
       initFirebase();
       setInterval(updateLiveNumbersOnly, 1000);
     })();
   </script>
+
+  <!-- Full-screen Offline Blocking Overlay -->
+  <div id="offline-overlay" class="hidden fixed inset-0 z-[9998] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-5" dir="rtl">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-rose-500/70 p-6 sm:p-8 text-center shadow-2xl space-y-5">
+      <div class="mx-auto w-20 h-20 rounded-full bg-rose-500/15 border border-rose-500/50 flex items-center justify-center animate-pulse">
+        <svg class="w-10 h-10 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="2" y1="2" x2="22" y2="22"></line>
+          <path d="M8.5 16.5a5 5 0 0 1 7 0"></path>
+          <path d="M2 8.82a15 15 0 0 1 4.17-2.65"></path>
+          <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"></path>
+          <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"></path>
+          <path d="M5 13a10 10 0 0 1 5.24-2.76"></path>
+          <line x1="12" y1="20" x2="12.01" y2="20"></line>
+        </svg>
+      </div>
+      <div class="space-y-2">
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-rose-400">لا يوجد اتصال بالإنترنت</h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          تم إيقاف التحكم مؤقتاً لحماية الحسابات والجلسات. تأكد من الواي فاي أو باقة الموبايل، وسيفتح البرنامج تلقائياً فور عودة الاتصال بالسيرفر.
+        </p>
+      </div>
+      <button id="btn-offline-retry" type="button" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-sm transition">
+        إعادة فحص الاتصال الآن
+      </button>
+    </div>
+  </div>
+
+  <!-- Universal Screenshot-Ready Error Report Modal -->
+  <div id="error-report-modal" class="hidden fixed inset-0 z-[9999] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4" dir="rtl">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-amber-500/80 p-5 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="rounded-2xl bg-rose-950/70 border border-rose-500/50 px-4 py-3 text-center space-y-1">
+        <p class="text-xs font-extrabold tracking-wide text-rose-300">تنبيه هام — خُد سكرين شوت وابعته لـ Master</p>
+        <h3 id="err-modal-title" class="text-lg font-extrabold text-white">تعذّر إتمام العملية</h3>
+      </div>
+
+      <div class="rounded-2xl bg-slate-950/80 border border-slate-800 p-3.5 space-y-2 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">كود الخطأ:</span>
+          <code id="err-modal-code" dir="ltr" class="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 font-bold">ERR-UNKNOWN</code>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">العملية:</span>
+          <span id="err-modal-action" class="font-bold text-slate-100">—</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">الموظف:</span>
+          <span id="err-modal-actor" class="font-bold text-slate-100">—</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-400">وقت الخطأ (مصر):</span>
+          <span id="err-modal-time" class="font-bold text-slate-100 num">—</span>
+        </div>
+        <div class="pt-2 border-t border-slate-800 space-y-1">
+          <span class="text-slate-400 block">سبب المشكلة:</span>
+          <p id="err-modal-reason" class="text-amber-200 font-bold leading-relaxed break-words">—</p>
+          <p id="err-modal-tech" dir="ltr" class="text-[11px] text-slate-400 font-mono break-all text-left"></p>
+        </div>
+      </div>
+
+      <div id="err-modal-session-box" class="hidden rounded-2xl bg-emerald-950/40 border border-emerald-500/40 p-3.5 space-y-1.5 text-xs">
+        <p class="font-extrabold text-emerald-300 text-center pb-1 border-b border-emerald-500/20">بيانات الجلسة (مهمة للحساب)</p>
+        <div id="err-modal-session-details" class="space-y-1 text-slate-200"></div>
+      </div>
+
+      <div class="flex items-center gap-2 pt-1">
+        <button id="btn-err-retry" type="button" class="hidden flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm transition">
+          إعادة المحاولة
+        </button>
+        <button id="btn-err-close" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-sm transition">
+          إغلاق
+        </button>
+      </div>
+    </div>
+  </div>
+
 </body>
 </html>
